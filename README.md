@@ -1,16 +1,15 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+[![GDS](../../actions/workflows/gds.yaml/badge.svg?branch=main)](../../actions/workflows/gds.yaml) [![Docs](../../actions/workflows/docs.yaml/badge.svg?branch=main)](../../actions/workflows/docs.yaml) [![RTL tests](../../actions/workflows/test.yaml/badge.svg?branch=main)](../../actions/workflows/test.yaml)
 
 # Lock-in Impedance Front End — Tiny Tapeout SKY130 (TTSKY26d)
 
 The digital lock-in core of an impedance-measurement system, in one Tiny Tapeout
-tile. A 16-bit coherent NCO drives a square-wave excitation and a quadrature
-reference. One external synchronous 1-bit ADC stream (for example from a
-sigma-delta modulator) is I/Q-correlated against them over fixed 256-sample
-windows. Results are read over a small SPI register interface.
+tile. A 16-bit coherent NCO generates square-wave or delta-sigma sine excitation
+and a quadrature reference. The core correlates one external synchronous 1-bit
+ADC stream using rectangular or sine weights over 256 to 65,536 samples. A
+single SPI burst reads the two signed 24-bit results.
 
-**The chip does not measure impedance by itself.** The board supplies the
-excitation driver, response sensing (for example a charge or transimpedance
-amplifier), and the 1-bit modulator. A host MCU turns I/Q into magnitude and phase,
+The board supplies the excitation driver, response sensing (for example a charge
+or transimpedance amplifier), and the 1-bit modulator. A host MCU turns I/Q into magnitude and phase,
 calibrates against known references, and switches between voltage and current
 sensing, since there is one input channel. The excitation phase stays coherent
 across windows, so sequential measurements can be compared.
@@ -20,12 +19,10 @@ across windows, so sequential measurements can be compared.
 | Top module | `tt_um_widdakay_lockin_impedance` |
 | Tiles | 1×1 (161 × 111.52 µm), SKY130A, `sky130_fd_sc_hd` |
 | Clock | 20 MHz target (50 ns constraint) |
-| Interface | SPI mode 0 (≤ clk/16), 8-register byte map |
-| Analog | None on chip: AFE, drivers, and ADC/modulator are on the PCB |
+| Interface | SPI mode 0 (≤ clk/16), 16 byte addresses, ID `0xA2` |
+| External hardware | Excitation driver, analog front end, and ADC/modulator |
 
 Datasheet (pinout, protocol, register map, timing, how to test): **[docs/info.md](docs/info.md)**.
-
-![Architecture](docs/architecture.svg)
 
 ## Repository layout
 
@@ -71,20 +68,17 @@ make EDA=tools/eda.sh test-gl spec-gl
 
 Outputs go to `runs/wokwi/`. Neither `runs/` nor `tt/` is tracked.
 
-## Status
+## Verification and submission
 
-Built with the TTSKY26d toolchain (LibreLane 3.0.14, sky130 PDK `8afc8346`):
-80.3% utilization; zero DRC, LVS, and antenna errors; zero setup, hold, slew, and cap
-violations across nine corners; one count-only clock-root fanout warning. RTL and
-gate-level tests pass; the spec bench catches 18/18 deliberate RTL mutations
-(`docs/layout.jpg` still shows the v1 layout). The KLayout precheck decks run only in CI. See
-[docs/validation.md](docs/validation.md).
+See [validation results](docs/validation.md) for the 20 MHz physical checks and
+functional tests. The `gds` workflow rebuilds the SKY130A layout and publishes
+the `tt_submission` artifact. Check the GDS workflow, including precheck and
+gate-level simulation, and the docs and RTL test workflows for the same commit.
 
 ![Layout](docs/layout.jpg)
 
-Not yet submitted. To submit: enable **Settings → Pages → Source: GitHub Actions**,
-push, wait for the `gds` workflow to pass, then submit at
-[app.tinytapeout.com](https://app.tinytapeout.com/).
+Select that commit when submitting a project revision in the Tiny Tapeout portal.
+[Tiny Tapeout submission guide](https://www.tinytapeout.com/guides/advanced-workshop/submit-your-design/)
 
 ## Background
 

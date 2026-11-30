@@ -1,8 +1,8 @@
 ## How it works
 
-This is the digital lock-in half of an impedance-measurement system. It does not
-measure impedance on its own: excitation drive, response sensing, the 1-bit
-converter and calibration are external (see External hardware).
+This tile is the digital lock-in core of an impedance-measurement system. The
+external board provides the excitation driver, response sensing, 1-bit converter,
+and calibration.
 
 One 16-bit NCO generates coherent excitation and quadrature references. A single
 external synchronous 1-bit converter stream (`ui[3]`) is correlated against I and Q
@@ -18,9 +18,9 @@ preserving full high-frequency operation:
   - `dac_en=0` (default): direct full-rate square wave (`phase[15]`), operating up to
     `clk/4` (5 MHz at 20 MHz `clk`).
   - `dac_en=1`: 1st-order 7-bit digital ΔΣ modulator driven by a 16-entry quarter-wave
-    sine ROM (64 steps/cycle; harmonics at `63f, 65f`, zero DC offset, polarity aligned
-    with `phase[15]`). With a simple passive PCB RC filter, this produces a clean
-    analog sine wave in the low/mid band (e.g., 10–300 kHz, OSR ≥ 64).
+    sine ROM (64 steps/cycle, centered at half scale, with polarity aligned to
+    `phase[15]`). A PCB reconstruction filter recovers the sine from the 1-bit
+    output. At `clk=20 MHz`, 10–300 kHz gives at least 66 DAC updates per period.
 - **Dual-mode correlation (`CFG.sine_corr`):**
   - `sine_corr=0` (default): rectangular `±1` correlation (`+1` if `adc == ref`, else `-1`).
   - `sine_corr=1`: multiplier-free **5-bit signed quarter-wave sine weights** (`N=32`
@@ -34,10 +34,11 @@ preserving full high-frequency operation:
 
 Frequency = `clk_hz * FWORD / 65536`. Default `FWORD=0x1000` gives `clk/16`.
 At 20 MHz, resolution is about 305.18 Hz; a single 256-sample window lasts 12.8 µs
-and a 256-window integration lasts 3.28 ms (reducing burst SPI readout overhead to
-`<1.4%`). Configuration registers (`FWORD`, `WIN_SHIFT`, `CFG`) are locked while
-excitation is enabled. For an integer number of cycles per window choose `FWORD`
-divisible by 256.
+and a 256-window integration lasts 3.28 ms. At maximum SCK, a result burst takes
+about 45 µs of clocking. Configuration registers (`FWORD`, `WIN_SHIFT`, `CFG`) are
+locked while excitation is enabled. For an integer number of excitation cycles
+in an integration, choose `FWORD` so that `FWORD × sample_count` is a multiple of
+65,536.
 
 ### Exact reference definitions
 
@@ -63,7 +64,7 @@ show it.
 
 | Pin | Function |
 |---|---|
-| clk | External master clock, 20 MHz local target |
+| clk | External master clock, 20 MHz target |
 | rst_n | Active-low reset; asynchronous assertion, 2-cycle synchronous release |
 | ena | Tiny Tapeout project selection; combined with `rst_n` into the same reset (low = full reset) |
 | ui[0] | SPI SCK, mode 0 |
@@ -92,14 +93,15 @@ delay before calibrating deterministic latency/phase offsets against R/C standar
 
 Mode 0, MSB first. Command byte: `[R/W bit7 | bits6:4 zero | address bits3:0]`.
 - **Write (`R/W=0`):** two bytes (`[cmd][data]`). Only the data byte commits a write.
-- **Read / Burst Read (`R/W=1`):** first returned byte is zero, second is `address`,
-  and keeping `CSN` low while clocking additional dummy bytes **auto-increments
-  `address`**, allowing all 6 result bytes (`8..13`) to be streamed in a single 7-byte
-  transaction (`<1.4%` dead time at 256 windows).
+- **Read / Burst Read (`R/W=1`):** the command returns zero on MISO. The first
+  dummy byte clocks out the addressed register. Keep `CSN` low to read one
+  successive register per dummy byte, wrapping from address 15 to 0. To read
+  results, send `0x88` followed by six dummy bytes.
 
 Each SCK half-period must be at least 8 `clk` cycles (`SPI <= clk/16`, 1.25 MHz at
-20 MHz). Keep `CSN` high ≥ 8 `clk` between transactions; keep `SCK` low when asserting
-and releasing `CSN` (≥ 8 `clk` margin).
+20 MHz). Keep `CSN` high for at least 8 `clk` cycles between transactions. With
+SCK low, allow at least 8 `clk` cycles between asserting `CSN` and the first SCK
+rising edge, and between the last SCK falling edge and releasing `CSN`.
 
 | Address | Read | Write |
 |---|---|---|
@@ -118,33 +120,41 @@ and releasing `CSN` (≥ 8 `clk` margin).
 | 13 | `Q[23:16]` (sign-extended from 21-bit signed) | Ignored |
 | 14..15 | Zero | Ignored |
 
-Writing `CTRL=0` disables excitation and aborts any window in flight. `start` is
-accepted only when idle and `enabled=1`; it clears `done` and both accumulators, then
-samples `256 × 2^win_shift` rising edges. `start` and `phase_clear` written while busy
-are ignored; the integration in progress continues. Results (`8..13`) are valid only
-while `done=1`: during an integration they show the sums accumulated so far (or 0 if none has
-completed since reset), and
-after an abort they are undefined until the next integration completes.
-After reset or deselect (`ena=0`), `res_valid` clears asynchronously so reading
-addresses `8..13` returns `0` until the first integration completes; `uo[4:0]` clear
-immediately (`uo[5]` keeps the ungated clock) and registers return to defaults
-(`FWORD=0x1000`, `WIN_SHIFT=0`, `CFG=0`).
+An idle write with both `enabled` and `start` set clears `done` and both
+accumulators, then captures `256 × 2^min(WIN_SHIFT, 8)` samples. While busy,
+writes with `enabled=1` leave the integration running and ignore `start` and
+`phase_clear`. Writing `CTRL=0` disables excitation and aborts any integration
+whose final sample has yet to be accumulated. Disabling after completion keeps
+the completed result and `done` set. Read addresses `8..13` while `done=1` and
+before starting another integration.
+
+Reset or deselect (`ena=0`) clears `uo[4:0]` immediately, leaves `uo[5]` forwarding
+the master clock, and restores `FWORD=0x1000`, `WIN_SHIFT=0`, and `CFG=0`.
+Addresses `8..13` return zero until the first integration completes.
 
 ## How to test
 
-1. Reset/select chip, read register 3 and expect `0xA2`.
+To check the digital path with a constant input, tie `ui[3]` low and run the steps
+below with `FWORD=0`, `WIN_SHIFT=0`, and `CFG=0`. Expect `I=256` and `Q=256`.
+
+1. Select the chip, drive the master clock, and pulse `rst_n` low. After reset
+   releases, read register 3 and expect `0xA2`.
 2. Write `CTRL=0`; program `FWORD` (addr 1..2), `WIN_SHIFT` (addr 4), and `CFG` (addr 5).
 3. Write `CTRL=5` to clear phase and enable excitation. Allow external analog settling.
 4. Write `CTRL=3` to start integration with excitation running (or `CTRL=7` from idle).
 5. Wait for `uo[4]` (or poll `CTRL` bit2). Perform a 6-byte burst SPI read starting at
    address 8 and sign-decode two 24-bit signed integers `(I, Q)`.
-6. Divide `(I, Q)` by `256 × 2^win_shift` (rectangular) or by `256 × 2^win_shift × 9.875`
-   (weighted-sine) for normalized correlation.
+6. For normalized correlation, divide each result by the sum of the magnitudes
+   of its reference weights over the sampled phases. In rectangular mode this
+   is the sample count. In sine mode it is `9.875 × sample_count` when all 32 bins
+   are equally represented.
 
 ## External hardware
 
 Provide charge amplification, a synchronous 1-bit amplitude-sensitive ADC/modulator,
 excitation drive (plus a passive RC reconstruction filter if using `dac_en=1`),
 electrode selection, bias/reference/guard, protection and absolute calibration
-externally. Never drive soil directly from `uo[1]`. This project is a 1.8 V digital
-SKY130 tile with no analog pads or on-chip analog circuitry.
+externally. Connect `uo[1]` to the external excitation driver or reconstruction
+filter. The SKY130 tile core runs at 1.8 V and the standard Tiny Tapeout demo
+board uses 3.3 V GPIO. Match the external digital interface to the board's I/O
+supply. [Tiny Tapeout GPIO specifications](https://tinytapeout.com/specs/gpio/)

@@ -306,7 +306,7 @@ module tt_um_widdakay_lockin_impedance (
                 end
             end
 
-            if (commit_last) begin
+            if (commit_last && !abort) begin
                 done      <= 1'b1;
                 res_valid <= 1'b1;
             end

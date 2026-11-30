@@ -1,8 +1,8 @@
 # Validation
 
-Applies to `src/project.v` (v2), top `tt_um_widdakay_lockin_impedance`. This is local
-evidence; Tiny Tapeout CI rebuilds and re-checks everything from source. Results
-below were produced on 2026-11-30.
+Local results from the November 30, 2026 build of `tt_um_widdakay_lockin_impedance`
+include the fix for an SPI abort coinciding with the final accumulator update.
+Tiny Tapeout CI rebuilds the design and runs the shuttle precheck.
 
 ## Implementation (TTSKY26d toolchain)
 
@@ -10,27 +10,24 @@ below were produced on 2026-11-30.
 `ghcr.io/librelane/librelane:3.0.14`), sky130 PDK
 `8afc8346a57fe1ab7934ba5a6056ea8b43078e71`, `src/config.json` plus the keys
 tt-support-tools adds for sky130A 1×1 (die 161 × 111.52 µm, `tt_block_1x1_pg.def`,
-VPWR/VGND, routing up to met4). The result is identical to the upstream SFE1 v2
-build of the same RTL under its old module name.
+VPWR/VGND, routing up to met4).
 
 | Check | Result |
 |---|---:|
-| Standard-cell area / utilization | 13,241.4 µm² / 80.3% |
+| Standard-cell area / utilization | 13,291.5 µm² / 80.6% |
 | Magic DRC, routing DRC, illegal overlap, LVS, antenna | 0 / 0 / 0 / 0 / 0 |
 | Setup / hold violations (9 corners) | 0 / 0 |
-| Worst setup slack | +13.74 ns (forwarded-clock output; reg-to-reg +20.68 ns) |
-| Worst hold slack | +0.104 ns (includes 0.25 ns clock uncertainty) |
+| Worst setup slack | +13.75 ns (reg-to-reg +21.15 ns) |
+| Worst hold slack | +0.107 ns (includes 0.25 ns clock uncertainty) |
 | Max-slew / max-cap violations (9 corners) | 0 / 0 |
 | Max-fanout (default limit 10) | 1: clock-tree root (count only; its slew passes) |
 | Delay-type cells in netlist | 0 |
 | Sequential cells | 156 (109 `dfrtp`, 4 `dfstp`, 42 `dfxtp`, 1 `dfbbn_2`) |
-| Repair buffers | 142 hold, 52 other timing/slew repair; 60 clock buffers |
+| Repair buffers | 199 timing repair, including 144 hold; 61 clock buffers |
 | `tools/precheck_lite.py` (geometry/pin subset) | 0 failures |
 
-Area breakdown: combinational logic 6,793 µm², 156 flops 3,897 µm², clock tree 1,181 µm²,
-repair buffers 991 µm². `make synth` (Yosys alone, TT corner, before placement/repair)
-reports 8,237 µm². OpenROAD reports 2 floating nets during post-GPL repair (no
-LVS or connectivity impact).
+OpenROAD reports two floating nets during post-placement repair. The final
+disconnected-pin and LVS checks pass.
 
 The negedge ADC capture flop is a hand-instantiated `sky130_fd_sc_hd__dfbbn_2` under
 `` `ifdef SYNTHESIS `` (an RTL `negedge` flop would map to `dfrtn_1`, which is in the
@@ -58,7 +55,7 @@ corners; at v2 density those left violations.
 
 | Bench | What it covers | RTL | Gate |
 |---|---|:-:|:-:|
-| `test/` (cocotb, TT CI) | ID/defaults, locks, burst read, DC and clk/16 windows, multi-window, sine weights, DS DAC, negedge capture | PASS | PASS |
+| `test/` (cocotb, TT CI) | ID/defaults, locks, burst read, DC and clk/16 windows, multi-window, sine weights, DS DAC, negedge capture, abort on the final update | PASS | PASS |
 | `verif/tb_selfcheck.v` | White box: 66 exact integrations (all 8 CFG modes, 1..256 windows, ±983,040 extreme), own DS-DAC model every clk, NCO, single/burst SPI, locks, partial frames, busy-ignore, abort, stop, reset, deselect | PASS | — |
 | `verif/tb_gate.v` | Pin only: single/burst SPI, rectangular windows (256/512, ±256, random), sine weights at F=0, DS DAC density, negedge sign flip, deselect, forwarded clock | — | PASS |
 | `verif/tb_spec.v` | Independent bench written from `docs/info.md`, own NCO/DAC/weight model; ~490 integrations per seed across every CFG and WIN_SHIFT, bit-exact DS DAC sequence, burst reads at every start address, start/clear-while-busy, abort, reset safety, SPI at timing limits | PASS (5 seeds × 300) | PASS (seed 1 × 60) |
@@ -74,7 +71,7 @@ simulation is functional and zero-delay (no SDF).
 
 ## Not yet covered
 
-- TT precheck KLayout FEOL/BEOL/off-grid/pin-label/nwell decks: these run in CI only.
+- The shuttle precheck runs the KLayout FEOL, BEOL, off-grid, pin-label, and nwell decks in GitHub Actions.
 - Timing uses LibreLane's generic SDC. The forwarded clock → external modulator →
   `ui[3]` round trip, SPI timing, and harness insertion delay need a budget against
   the real test board (`CFG.adc_neg` gives a half-clock choice of capture edge).

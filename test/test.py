@@ -278,4 +278,15 @@ async def test_project(dut):
     assert await rd(dut, pins, 1) == 0x00 and await rd(dut, pins, 2) == 0x10
     assert await spi_burst_read(dut, pins, 8, 6) == [0] * 6
 
+    # 8. Abort on the final accumulator update of a 512-sample integration.
+    # Identical write frames commit 16 * 16 + 3 * 9 clocks apart with no extra gap.
+    # Allow 512 capture clocks plus one accumulator clock from start to abort.
+    await wr(dut, pins, 4, 1)
+    await wr(dut, pins, 0, 3)
+    await wait_neg(dut, 513 - (16 * 16 + 3 * 9))
+    await wr(dut, pins, 0, 0)
+    assert pins.uo(4) == 0, "An aborted result must not assert ready"
+    assert await rd(dut, pins, 0) == 0, "An aborted result must leave CTRL idle"
+    assert await spi_burst_read(dut, pins, 8, 6) == [0] * 6, "First result must stay masked"
+
     dut._log.info("PASS")
