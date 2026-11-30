@@ -6,7 +6,7 @@
   python3 -m sim.cli average --dut sim/duts/r1k.yaml --f 10e3
   python3 -m sim.cli noise   --dut sim/duts/r1k.yaml [--rng 2 --mux i]
   python3 -m sim.cli timing
-  python3 -m sim.cli compare --what modulator|strategy|filter --dut ...
+  python3 -m sim.cli compare --what modulator|strategy|filter|chipmode --dut ...
   python3 -m sim.cli report  [--quick]          # everything -> build/sim/report.html
 Common: --board sim/boards/ref.yaml  --override extra.yaml  --out build/sim  --nmin 64
 """
@@ -59,7 +59,7 @@ def pr_points(rr):
             continue
         print(f"  {r['dut']:<22} f={r['f']:>10.1f}  |Z| err {r['err_mag']:+7.3f}%  ph err {r['err_ph']:+7.3f} deg"
               f"  unc {100 * r['rel_unc']:.3f}%  rng{r['rng']} {r['amp']} pga {r['pga_v']}/{r['pga_i']}"
-              f"  lpf{r['lpf']}  t={r['time_s'] * 1e3:.1f} ms  {'LIMIT:' + ','.join(r['fails']) if r['fails'] else ''}")
+              f"  lpf{r['lpf']} {r.get('mode', '')}  t={r['time_s'] * 1e3:.1f} ms  {'LIMIT:' + ','.join(r['fails']) if r['fails'] else ''}")
 
 
 # ------------------------------------------------------------------ commands
@@ -134,10 +134,11 @@ def cmd_timing(args):
     tm = T.analyze(cfg)
     for k, v in tm.as_dict().items():
         print(f"  {k:<14} {v:.4g}" if isinstance(v, float) else f"  {k:<14} {v}")
-    rr = S.timing_sweep(cfg)
+    rr = S.timing_edges(cfg)
+    print("  d_uo5 sweep, setup/hold margin [ns] with rising (adc_neg=0) and falling (adc_neg=1) capture:")
     for r in rr:
-        print(f"  d_uo5 {r['value'] * 1e9:5.1f} ns: latency {r['latency']}  setup {r['setup_margin'] * 1e9:6.2f} ns"
-              f"  hold {r['hold_margin'] * 1e9:6.2f} ns  p_err {r['p_error']:.2e}")
+        print(f"  d_uo5 {r['value'] * 1e9:5.1f} ns:  rise L{r['lat0']} {r['setup0'] * 1e9:6.2f} / {r['hold0'] * 1e9:6.2f}"
+              f"   fall L{r['lat1']} {r['setup1'] * 1e9:6.2f} / {r['hold1'] * 1e9:6.2f}")
     return tm, rr
 
 
@@ -149,16 +150,28 @@ VARIANTS = {
         "bare comparator": {"cfg": {"modulator": {"type": "comparator"}}},
     },
     "strategy": {
-        "tile (phase-tiled windows)": {"kw": {"strategy": "tile"}},
+        "full (whole-period integrations, async host)": {"kw": {"strategy": "full"}},
+        "tile (phase-tiled 256-sample windows)": {"kw": {"strategy": "tile"}},
         "random start phase": {"kw": {"strategy": "random"}},
         "single (phase clear every window)": {"kw": {"strategy": "single"}},
     },
-    "filter": {
-        "2nd-order RC + harmonics 3,5": {},
-        "2nd-order RC, no harmonic corr.": {"cfg": {"host": {"harmonics": []}}},
-        "1st-order RC + harmonics 3,5": {"cfg": {"excitation": {"lpf_order": 1}, "host": {"lpf_ratio": 0.4}}},
-        "unfiltered square, no corr.": {"cfg": {"excitation": {"lpf_order": 1, "lpf_c": [0] * 8},
+    "filter": {   # square drive, rectangular weights (the v1 configuration)
+        "2nd-order RC + harmonics 3,5": {"cfg": {"chip": {"sine_corr": 0, "dac_en": 0}}},
+        "2nd-order RC, no harmonic corr.": {"cfg": {"chip": {"sine_corr": 0, "dac_en": 0},
+                                                    "host": {"harmonics": []}}},
+        "1st-order RC + harmonics 3,5": {"cfg": {"chip": {"sine_corr": 0, "dac_en": 0},
+                                                 "excitation": {"lpf_order": 1}, "host": {"lpf_ratio": 0.4}}},
+        "unfiltered square, no corr.": {"cfg": {"chip": {"sine_corr": 0, "dac_en": 0},
+                                                "excitation": {"lpf_order": 1, "lpf_c": [0] * 8},
                                                 "host": {"harmonics": []}}},
+    },
+    "chipmode": {  # v2 CFG choices, 2nd-order RC filter, no host harmonic correction
+        "sine weights + sine DAC (auto)": {"cfg": {"chip": {"sine_corr": 1, "dac_en": "auto"}}},
+        "sine weights, square drive": {"cfg": {"chip": {"sine_corr": 1, "dac_en": 0}}},
+        "rectangular, sine DAC (auto)": {"cfg": {"chip": {"sine_corr": 0, "dac_en": "auto"}}},
+        "rectangular, square drive": {"cfg": {"chip": {"sine_corr": 0, "dac_en": 0}, "host": {"harmonics": []}}},
+        "sine weights, unfiltered square": {"cfg": {"chip": {"sine_corr": 1, "dac_en": 0},
+                                                    "excitation": {"lpf_order": 1, "lpf_c": [0] * 8}}},
     },
 }
 
@@ -201,14 +214,16 @@ def cmd_report(args):
     var_strat = S.compare_variants(cfg, VARIANTS["strategy"], dspec("sim/duts/r1k.yaml"), fx,
                                    logf(300, 300e3, 3 if q else 6), n_min=nmin)
     var_filt = S.compare_variants(cfg, VARIANTS["filter"], dspec("sim/duts/rc_10k_1n.yaml"), fx, vf, n_min=nmin)
+    var_mode = S.compare_variants(cfg, VARIANTS["chipmode"], dspec("sim/duts/rc_10k_1n.yaml"), fx, vf, n_min=nmin)
     print("[report] averaging / MC / noise ...", flush=True)
     avg = S.averaging(cfg, dspec("sim/duts/r1k.yaml"), fx, 10e3, n_list=(8, 32, 128) if q else (8, 16, 32, 64, 128, 256),
                       reps=4 if q else 6)
     mc = S.monte_carlo(cfg, dspec("sim/duts/rc_10k_1n.yaml"), fx, 10e3, n=8 if q else 24, n_min=nmin)
     nb = S.noise_budget(cfg, dspec("sim/duts/r1k.yaml"), fx, B.State(rng=1, mux="i", lpf=3))
     tsw = S.timing_sweep(cfg)
+    tedge = S.timing_edges(cfg)
     R.dump(f"{args.out}/report_data.json", dict(sweeps=sweeps, var_mod=var_mod, var_strat=var_strat,
-                                                var_filt=var_filt, avg=avg, mc=mc, timing=tsw))
+                                                var_filt=var_filt, var_mode=var_mode, avg=avg, mc=mc, timing=tsw, timing_edges=tedge))
 
     # ---------------- assemble
     def summary(rr):
@@ -220,7 +235,7 @@ def cmd_report(args):
     for kind, label in (("r", "resistors"), ("c", "capacitors"), ("rc", "R||C at 45 deg")):
         g, n = summary(maps[kind])
         verdict += f"<li>{label}: {g}/{n} grid points within 1 % / 0.6 deg with no analog limit hit</li>"
-    verdict += (f"<li>ui[3] timing: latency {tm.latency} clk, worst setup margin {tm.setup_margin * 1e9:.1f} ns, "
+    verdict += (f"<li>ui[3] timing ({'falling' if tm.adc_neg else 'rising'} capture edge): latency {tm.latency} clk, worst setup margin {tm.setup_margin * 1e9:.1f} ns, "
                 f"hold {tm.hold_margin * 1e9:.1f} ns (with assumed TT pad delays)</li></ul></div>")
     secs.append(("Verdict", verdict + "<p class='muted'>All numbers are simulated with the board in "
                  "<code>sim/boards/ref.yaml</code>; values tagged ASSUMPTION there are estimates.</p>"))
@@ -242,6 +257,8 @@ def cmd_report(args):
         ser(var_strat), "f", ["abs_err", "abs_ph"], ["| |Z| error | [%]", "|phase error| [deg]"], "", logy=True))))
     secs.append(("Excitation filtering and harmonic correction (10 kOhm || 1 nF)", R.img(R.fig_lines(
         ser(var_filt), "f", ["abs_err", "abs_ph"], ["| |Z| error | [%]", "|phase error| [deg]"], "", logy=True))))
+    secs.append(("Chip v2 CFG modes: sine weights / sine DAC (10 kOhm || 1 nF)", R.img(R.fig_lines(
+        ser(var_mode), "f", ["abs_err", "abs_ph"], ["| |Z| error | [%]", "|phase error| [deg]"], "", logy=True))))
     secs.append(("Averaging: repeatability vs measurement time (1 kOhm, 10 kHz)", R.img(R.fig_lines(
         {"1 kOhm": avg}, "time_s", ["std_mag", "std_ph"], ["sd |Z| [%]", "sd phase [deg]"], "", logy=True)) +
         R.table(avg, ["n_min", "n_win", "time_s", "std_mag", "std_ph", "unc", "mean_mag"])))
@@ -254,9 +271,13 @@ def cmd_report(args):
         [dict(d_uo5_ns=r["value"] * 1e9, latency=r["latency"], setup_ns=r["setup_margin"] * 1e9,
               hold_ns=r["hold_margin"] * 1e9, p_error=r["p_error"]) for r in tsw],
         ["d_uo5_ns", "latency", "setup_ns", "hold_ns", "p_error"])))
+    secs.append(("ui[3] capture edge (CFG.adc_neg) vs forwarded-clock delay", R.table(
+        [dict(d_uo5_ns=r["value"] * 1e9, rise_setup_ns=r["setup0"] * 1e9, rise_hold_ns=r["hold0"] * 1e9,
+              fall_setup_ns=r["setup1"] * 1e9, fall_hold_ns=r["hold1"] * 1e9) for r in tedge],
+        ["d_uo5_ns", "rise_setup_ns", "rise_hold_ns", "fall_setup_ns", "fall_hold_ns"])))
     R.save(f"{args.out}/report.html", R.page(
         "Impedance front end: board simulation",
-        secs, f"tt_um_widdakay_lockin_impedance + reference board, {time.strftime('%Y-%m-%d')}, "
+        secs, f"tt_um_widdakay_lockin_impedance (v2, ID 0x{0xA2:02X}) + reference board, {time.strftime('%Y-%m-%d')}, "
               f"{'quick' if q else 'full'} run, {time.time() - t0:.0f} s"))
     print(f"[report] {args.out}/report.html  ({time.time() - t0:.0f} s)")
 
@@ -274,7 +295,7 @@ def main(argv=None):
     p.add_argument("--fmin", type=float, default=300)
     p.add_argument("--fmax", type=float, default=1e6)
     p.add_argument("--n", type=int, default=13)
-    p.add_argument("--strategy", default="tile")
+    p.add_argument("--strategy", default="full", choices=["full", "tile", "single", "random"])
     p.add_argument("--open-short", action="store_true")
     p = sub.add_parser("map")
     p.add_argument("--kind", default="r", choices=["r", "c", "rc"])

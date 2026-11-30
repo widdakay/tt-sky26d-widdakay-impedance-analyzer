@@ -9,6 +9,12 @@ clock:
   f: 20.0e6              # DESIGN: info.yaml clock_hz
   source: uo5            # uo5 = DFF clocked by the forwarded clock; board = shared oscillator
 
+chip:                    # DESIGN: host choices for the v2 chip (ID 0xA2) registers WIN_SHIFT / CFG
+  win_shift: auto        # auto = whole NCO periods per integration (strategy full); or 0..8
+  sine_corr: 1           # CFG.sine_corr: 5-bit sine correlation weights (0 = rectangular +-1)
+  dac_en: auto           # CFG.dac_en: delta-sigma sine on uo[1] (0, 1, auto = clk/f >= host.dac_osr_min)
+  adc_neg: 0             # CFG.adc_neg: capture ui[3] on the falling clk edge (0, 1, auto)
+
 timing:                  # Tiny Tapeout pad + mux path delays: ASSUMPTION (measure on the demo board)
   d_uo: 8.0e-9           # chip-internal clk edge -> uo[1] at the PCB
   d_uo5: 8.0e-9          # chip-internal clk edge -> uo[5] at the PCB
@@ -147,11 +153,15 @@ modulator:
 
 host:
   sck_half_clk: 8        # chip limit: SCK half period >= 8 clk
-  spi_overhead_clk: 27   # CSN setup/hold per transaction (as test/test.py)
+  spi_overhead_clk: 27   # CSN setup/hold per transaction (as test/test.py); 2 per integration
   settle_us: 200.0       # wait after any relay/mux/range change
   relay_settle_us: 1000.0
   lpf_ratio: 0.7         # host: smallest excitation corner >= lpf_ratio * f (see docs/board.md)
-  harmonics: [3, 5]      # host: odd harmonics measured and removed from each channel
+  harmonics: [3, 5]      # host: odd harmonics measured and removed (square drive + rectangular only)
+  dac_osr_min: 64        # host: dac_en auto uses the sine DAC while clk/f >= this (312.5 kHz at 20 MHz)
+  win_shift_min: 4       # host: integrations >= 4096 clk (SPI dead time ~1,400 clk each)
+  min_integrations: 2    # host: integrations per record at least (strategy full), for a spread
+  async_jitter_clk: 64   # host: random start latency per integration (unsynchronised SPI)
   autorange_lo_counts: 10.0
   target_unc: 0.002      # host: adaptive averaging to 0.2 % relative standard error per channel...
   max_windows: 1024      # ...but at most this many windows per channel (~92 ms at 20 MHz)

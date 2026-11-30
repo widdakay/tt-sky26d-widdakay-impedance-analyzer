@@ -1,18 +1,29 @@
 """Host (MCU) measurement algorithms on top of the chip + board.
 
-The host can only see what a real MCU sees: the chip's I/Q window results (and the uo[4] ready
-pin). It controls relays/mux/range/PGA, FWORD and the clk edge of each control write (the SPI is
-assumed synchronous to the chip clock, e.g. RP2040 PIO driving both: ASSUMPTION, see docs/board.md).
+The host can only see what a real MCU sees: the chip's I/Q integration results (and the uo[4]
+ready pin). It controls relays/mux/range/PGA, FWORD, WIN_SHIFT, CFG and when control writes land.
 
-Window scheduling (one window = 256 clk = 12.8 us at 20 MHz):
-  NCO period P = 65536 / 2^tz(F) clk (tz = trailing zero bits of FWORD). A window spans whole NCO
-  periods only if P <= 256 (f >= 78 kHz with a suitable FWORD). Otherwise:
-  tile   : enable + phase clear once, then start windows Ds = 256*m clk apart (m odd, Ds >= window
-           + SPI readout). Start phases step by 256*m mod P and so visit every 256-clk tile of the
-           period: n_win = multiple of P/256 windows give an exact full-period correlation.
-  single : phase clear + start for every window (control 7): every window sees phase 0..255 only
-           and the analog chain restarts each time. Wrong below 78 kHz; kept to show why.
-  random : start offsets not controlled (asynchronous host): unbiased only on average.
+Chip v2 (ID 0xA2) integrates 256 * 2^win_shift samples (win_shift 0..8, up to 65,536 clk =
+3.28 ms at 20 MHz) into 21-bit accumulators, read back with one 7-byte burst. The NCO period is
+P = 65536 / 2^tz(F) clk (tz = trailing zero bits of FWORD), so win_shift = log2(P/256) makes one
+integration span whole NCO periods for any FWORD. Strategies:
+  full   : (default) win_shift chosen so each integration spans whole NCO periods; the start of
+           each integration is not synchronised to the chip (async host, random extra latency up
+           to host.async_jitter_clk). Each integration is a complete estimate on its own.
+  tile   : v1 method, win_shift 0. Enable + phase clear once, then start windows Ds = 256*m clk
+           apart (m odd, Ds >= window + SPI readout). Start phases step by 256*m mod P and visit
+           every 256-clk tile of the period: needs SPI locked to the chip clock (ASSUMPTION).
+  single : win_shift 0, phase clear + start for every window (control 7): every window sees phase
+           0..255 only and the analog chain restarts each time. Wrong below 78 kHz; kept to show why.
+  random : win_shift 0, start offsets not controlled: unbiased only on average.
+
+CFG (sim/boards/ref.yaml `chip:`): sine_corr selects the 5-bit sine correlation weights; dac_en
+the delta-sigma sine excitation (0, 1 or auto = on while clk/f >= host.dac_osr_min); adc_neg the ui[3]
+capture edge (timing.py). The 3f/5f harmonic correction is only applied with a square drive and
+rectangular weights, the one combination it is derived for.
+
+Results are normalised to rectangular-equivalent counts per 256 samples: raw / (2^win_shift * w),
+w = 1 (rectangular) or 9.875 (mean sine weight), so thresholds in counts mean the same in any mode.
 """
 from __future__ import annotations
 
@@ -34,7 +45,7 @@ def tz(v: int) -> int:
 
 
 def choose_fword(f: float, fclk: float, tol: float = 0.02) -> int:
-    """FWORD near f with as many trailing zero bits as possible within +-tol (fewer windows)."""
+    """FWORD near f with as many trailing zero bits as possible within +-tol (shorter period)."""
     f0 = f * 65536 / fclk
     lo, hi = max(1, math.floor(f0 * (1 - tol))), max(1, math.ceil(f0 * (1 + tol)))
     best = max(1, round(f0))
@@ -50,26 +61,44 @@ def nco_period(F: int) -> int:
     return 65536 >> tz(F) if F else 1
 
 
+def ws_full(F: int) -> int:
+    """Smallest win_shift whose integration spans whole NCO periods."""
+    return max(0, min(chip.WS_MAX, (nco_period(F) // N_WIN).bit_length() - 1))
+
+
+def sem_complex(z) -> float:
+    """Standard error of the mean of complex samples: sqrt(sum |z - mean|^2 / (n - 1) / n)."""
+    z = np.asarray(z, complex)
+    n = len(z)
+    if n < 2:
+        return float("nan")
+    return float(math.sqrt((np.abs(z - z.mean()) ** 2).sum() / (n - 1) / n))
+
+
 def spi_readout_clk(cfg: dict) -> int:
+    """Dead time per integration: 7-byte burst read of the results + 2-byte start write."""
     hc = cfg["host"]
-    per = 16 * 2 * int(hc["sck_half_clk"]) + int(hc["spi_overhead_clk"])
-    return 5 * per          # start write + 4 result reads (I lo/hi, Q lo/hi); ready via uo[4]
+    bit = 2 * int(hc["sck_half_clk"])
+    ovh = int(hc["spi_overhead_clk"])
+    return (7 * 8 * bit + ovh) + (2 * 8 * bit + ovh)
 
 
 @dataclass
 class Acq:
-    X: complex                # mean I + jQ (counts)
+    X: complex                # mean I + jQ (normalised counts per 256 samples)
     sem: float                # standard error of the mean of |X| (counts)
-    I: np.ndarray
+    I: np.ndarray             # normalised, one entry per integration
     Q: np.ndarray
     clocks: int               # record length in clk (= time on the real board)
     ok: bool                  # all analog headroom/slew checks passed
     fails: List[str]
     ones: float
+    n_win: int = 0            # record length in 256-sample windows
+    ws: int = 0               # win_shift used
 
 
 class Host:
-    def __init__(self, cfg: dict, strategy: str = "tile", seed: int = 1):
+    def __init__(self, cfg: dict, strategy: str = "full", seed: int = 1):
         self.cfg = cfg
         self.fclk = float(cfg["clock"]["f"])
         self.strategy = strategy
@@ -78,56 +107,98 @@ class Host:
         self.gap = spi_readout_clk(cfg) + 4
         self.cal_cache: Dict[tuple, complex] = {}
         hc = cfg["host"]
+        cc = cfg.get("chip", {})
         self.settle = int(float(hc["settle_us"]) * 1e-6 * self.fclk)
         self.e0 = 64
+        self.sine_corr = int(cc.get("sine_corr", 0))
+        self.dac_cfg = cc.get("dac_en", 0)
+        self.ws_cfg = cc.get("win_shift", "auto")
+        self.min_int = int(hc.get("min_integrations", 2))
+        self.jitter = int(hc.get("async_jitter_clk", 64))
 
     def _seed(self):
         self._seed_ctr += 1
         return self.seed * 1000003 + self._seed_ctr
 
+    # -------------------------------------------------------------- chip configuration
+    def dac_en(self, F: int) -> int:
+        if str(self.dac_cfg) == "auto":
+            return int(F > 0 and 65536 / F >= float(self.cfg["host"].get("dac_osr_min", 64)))
+        return int(self.dac_cfg)
+
+    def win_shift(self, F: int) -> int:
+        if self.strategy != "full":
+            return 0
+        if str(self.ws_cfg) == "auto":       # whole periods, and long enough to hide SPI dead time
+            return max(ws_full(F), min(chip.WS_MAX, int(self.cfg["host"].get("win_shift_min", 0))))
+        return min(int(self.ws_cfg), chip.WS_MAX)
+
+    def chip_cfg(self, F: int) -> dict:
+        return dict(fword=F, win_shift=self.win_shift(F), dac_en=self.dac_en(F), sine_corr=self.sine_corr)
+
     # -------------------------------------------------------------- one record
     def schedule(self, F: int, n_win: int, rng: np.random.Generator):
         P = nco_period(F)
-        m = math.ceil((N_WIN + self.gap) / N_WIN)
-        if m % 2 == 0:
-            m += 1
-        ds = N_WIN * m
+        ws = self.win_shift(F)
+        n_s = chip.n_samples(ws)
         s0 = self.e0 + self.settle
-        s0 += (-(s0 - self.e0)) % N_WIN                 # first window on a tile boundary
-        if self.strategy == "tile":
-            starts = s0 + ds * np.arange(n_win)
-            clears = [self.e0]
-        elif self.strategy == "single":
-            starts = s0 + ds * np.arange(n_win)
-            clears = [self.e0] + list(starts)
-        elif self.strategy == "random":
-            gaps = N_WIN + self.gap + rng.integers(0, max(P, 2), n_win)
+        if self.strategy == "full":
+            n_int = max(1, n_win >> ws)
+            gaps = n_s + self.gap + rng.integers(0, self.jitter + 1, n_int)
             starts = s0 + np.concatenate([[0], np.cumsum(gaps[:-1])])
             clears = [self.e0]
         else:
-            raise ValueError(self.strategy)
-        n_edges = int(starts[-1] + N_WIN + 8)
-        return np.asarray(starts, np.int64), clears, n_edges
+            m = math.ceil((N_WIN + self.gap) / N_WIN)
+            if m % 2 == 0:
+                m += 1
+            ds = N_WIN * m
+            s0 += (-(s0 - self.e0)) % N_WIN                 # first window on a tile boundary
+            if self.strategy == "tile":
+                starts = s0 + ds * np.arange(n_win)
+                clears = [self.e0]
+            elif self.strategy == "single":
+                starts = s0 + ds * np.arange(n_win)
+                clears = [self.e0] + list(starts)
+            elif self.strategy == "random":
+                gaps = N_WIN + self.gap + rng.integers(0, max(P, 2), n_win)
+                starts = s0 + np.concatenate([[0], np.cumsum(gaps[:-1])])
+                clears = [self.e0]
+            else:
+                raise ValueError(self.strategy)
+        n_edges = int(starts[-1] + n_s + 8)
+        return np.asarray(starts, np.int64), clears, n_edges, ws
 
     def acquire(self, eng: Engine, st: B.State, F: int, n_win: int, noise=True) -> Acq:
         seed = self._seed()
         rng = np.random.default_rng(seed)
-        starts, clears, n_edges = self.schedule(F, n_win, rng)
-        ri, rq, _ = chip.nco_refs(n_edges, F, clears, self.e0)
-        res = eng.acquire(st, ri, seed=seed, noise=noise, check_from=int(starts[0]))
-        I, Q = chip.windows(res["ui3"], ri, rq, starts)
+        starts, clears, n_edges, ws = self.schedule(F, n_win, rng)
+        dac = self.dac_en(F)
+        phase, en = chip.nco(n_edges, F, clears, self.e0)
+        exc = chip.excitation(phase, en, dac)
+        res = eng.acquire(st, exc, seed=seed, noise=noise, check_from=int(starts[0]))
+        Ir, Qr = chip.integrate(res["ui3"], phase, starts, ws, self.sine_corr)
+        norm = (1 << ws) * chip.weight_gain(self.sine_corr)
+        I, Q = Ir / norm, Qr / norm
         X = complex(I.mean(), Q.mean())
-        # windows differ by design within one tile set (each covers a different part of the NCO
-        # period), so the standard error comes from the spread of complete tile-set averages
-        nt = max(1, nco_period(F) // N_WIN) if self.strategy != "random" else 1
+        # 256-sample windows differ by design within one tile set (each covers a different part of
+        # the NCO period), so the standard error comes from the spread of complete tile-set
+        # averages; a full-period integration is a complete estimate by itself
+        if self.strategy in ("tile", "single"):
+            nt = max(1, nco_period(F) // N_WIN)
+        else:
+            nt = 1
         z = (I + 1j * Q)
         ns = len(z) // nt
         zs = z[:ns * nt].reshape(ns, nt).mean(axis=1)
-        sem = float(np.abs(zs - zs.mean()).std(ddof=1) / math.sqrt(ns)) if ns > 1 else float("nan")
+        sem = sem_complex(zs)
         fails = [k for k, c in res["checks"].items() if not c["ok"]]
-        return Acq(X, sem, I, Q, n_edges, res["ok"], fails, res["ones"])
+        return Acq(X, sem, I, Q, n_edges, res["ok"], fails, res["ones"], len(I) << ws, ws)
 
     def n_windows(self, F: int, n_min: int) -> int:
+        """Record length in 256-sample windows: whole integrations (full) or tile sets."""
+        if self.strategy == "full":
+            unit = 1 << self.win_shift(F)
+            return unit * max(self.min_int, math.ceil(n_min / unit))
         nt = max(1, nco_period(F) // N_WIN)
         return nt * max(1, math.ceil(n_min / nt))
 
@@ -182,14 +253,14 @@ class Host:
             recs = [a1]
 
             def combine(recs):
-                n = np.array([len(r.I) for r in recs], float)
+                n = np.array([r.n_win for r in recs], float)
                 Xr = np.array([r.X for r in recs])
                 Xm = complex((Xr * n).sum() / n.sum())
                 se = np.array([r.sem for r in recs])
                 if np.all(np.isfinite(se)):
                     sem = float(np.sqrt(((se * n) ** 2).sum()) / n.sum())
                 elif len(recs) >= 2:      # one tile set per record: spread of record means
-                    sem = float(np.abs(Xr - Xr.mean()).std(ddof=1) / math.sqrt(len(recs)))
+                    sem = sem_complex(Xr)
                 else:
                     sem = float("nan")
                 return Xm, int(n.sum()), sem
@@ -227,6 +298,9 @@ class Host:
         if harmonics is None:
             harmonics = tuple(int(k) for k in self.cfg["host"].get("harmonics", ()))
         F = choose_fword(f, self.fclk)
+        ccfg = self.chip_cfg(F)
+        if ccfg["dac_en"] or ccfg["sine_corr"]:
+            harmonics = ()           # correction derived for square drive x rectangular weights
         fa = F * self.fclk / 65536
         lpf = self.lpf_for(fa)
         s = settings or self.autorange(eng, fa, F, lpf)
@@ -237,7 +311,8 @@ class Host:
         var = vV + vI
         K = None
         if cal:
-            key = (s["rng"], s["amp"], s["pga_v"], s["pga_i"], lpf, F, tuple(harmonics))
+            key = (s["rng"], s["amp"], s["pga_v"], s["pga_i"], lpf, F, tuple(harmonics),
+                   self.strategy, tuple(sorted(ccfg.items())))
             if key not in self.cal_cache:
                 c, cc, cf, _ = self.channel_pair(eng, f"cal{s['rng']}", s, lpf, F, n_win, harmonics, noise)
                 Rc = B.cal_r(self.cfg, s["rng"])
@@ -255,12 +330,13 @@ class Host:
             Zo, Zs = open_short
             Z = (Z - Zs) / (1 - (Z - Zs) / Zo)
         return dict(f=fa, fword=F, Z=complex(Z), rel_unc=float(math.sqrt(var)), settings=s, lpf=lpf,
-                    n_win=n_win, clocks=int(clocks), time_s=clocks / self.fclk, fails=fails,
+                    n_win=n_win, chip=ccfg, harmonics=list(harmonics), clocks=int(clocks), time_s=clocks / self.fclk, fails=fails,
                     XV=complex(XV), XI=complex(XI))
 
 
 def overloaded(a: Acq) -> bool:
-    """What the host can see of modulator overload: windows pinned at +-256."""
+    """What the host can see of modulator overload: integrations pinned near full scale (the v2
+    chip has no overload flag; see docs/todo.md item 5)."""
     return bool(np.mean(np.maximum(np.abs(a.I), np.abs(a.Q)) >= 250) > 0.25)
 
 

@@ -14,13 +14,23 @@ What is modelled:
   - Noise from every resistor and op-amp is added at the comparator, with aliasing included
     (`afe/noise.py`).
   - Headroom, slew and output-current limits are checked, not applied.
-- **Chip** (`afe/chip.py`): bit-exact model of `src/project.v`, in two forms: a cycle model with SPI,
-  and a vectorised window model.
-- **Timing** (`afe/timing.py`): clk → uo[5] → DFF → ui[3] round trip, latency and margins.
+- **Chip** (`afe/chip.py`): bit-exact model of the v2 core in `src/project.v` (ID 0xA2), in two forms:
+  a cycle model with an SPI driver, and a vectorised integration model.
+  - Covers 256·2ⁿ-sample integrations, 21-bit accumulators, burst readout, sine or rectangular
+    weights (`CFG.sine_corr`), the ΔΣ sine DAC or square drive on uo[1] (`CFG.dac_en`), and
+    rising- or falling-edge ui[3] capture (`CFG.adc_neg`).
+  - `sim/cosim/run.py` replays the cycle model's pin stimulus on the RTL in Icarus and compares
+    uo_out every clk. It includes a directed abort-on-last-sample sweep. `sim/tests/` checks the
+    vectorised model against the cycle model.
+  - The host's choices for these registers are under `chip:` in `boards/ref.yaml`.
+- **Timing** (`afe/timing.py`): clk → uo[5] → DFF → ui[3] round trip, latency and margins, for either
+  capture edge.
 - **Host** (`afe/host.py`):
-  - FWORD choice and phase-tiled window scheduling
+  - FWORD and WIN_SHIFT choice: by default each integration spans whole NCO periods and starts
+    are unsynchronised. v1-style phase tiling is kept as `--strategy tile`.
   - gain-ladder autorange and adaptive averaging
-  - on-board R calibration and 3f/5f harmonic correction
+  - on-board R calibration; 3f/5f harmonic correction only with square drive and rectangular
+    weights
   - Z = K·V/I
 - **DUTs** (`duts/*.yaml`, `afe/dut.py`): R/C/L, Randles, Cole, CPE, coils and custom networks, with
   exact truth and fixture parasitics.
@@ -31,7 +41,10 @@ Run everything in the EDA container from the repo root (outputs go to `build/sim
 tools/eda.sh python3 -m sim.cli sweep --dut sim/duts/rc_10k_1n.yaml
 tools/eda.sh python3 -m sim.cli map --kind r --quick
 tools/eda.sh python3 -m sim.cli timing
+tools/eda.sh python3 -m sim.cli compare --what chipmode --dut sim/duts/rc_10k_1n.yaml
 tools/eda.sh python3 -m sim.cli report --quick     # all studies -> build/sim/report.html (untested)
+tools/eda.sh python3 -m pytest -q sim/tests        # chip model checks
+tools/eda.sh python3 -m sim.cosim.run --seeds 4    # cycle model vs src/project.v (Icarus)
 ```
 
 Chip changes suggested by the results so far are in [`docs/todo.md`](../docs/todo.md).
@@ -63,13 +76,12 @@ Accuracy problems to resolve:
       one DUT at one frequency.
 
 Not built or not yet run:
-- [ ] RTL co-simulation backend (cocotb + Icarus, `sim/cosim/`): drive `src/project.v` from the
-      analog model and check it bit-for-bit against `afe/chip.py`.
-- [ ] Equivalence tests `ChipCycle` vs RTL (random SPI/ADC stimulus), plus the SPI start-edge latency
-      used by the host.
+- [ ] RTL co-simulation backend: drive `src/project.v` from the analog model (not only from
+      random ui[3] bits).
+- [x] Equivalence tests `ChipCycle` vs RTL (random SPI/ADC stimulus): `sim/cosim/run.py`.
 - [ ] ngspice cross-check of excitation + TIA (AC) and the ΔΣ modulator (transient) vs `circuit.py`
       (`sim/spice/`).
-- [ ] pytest suite (`sim/tests/`):
+- [ ] pytest suite (`sim/tests/`). Chip model tests are done; still to do:
   - analytic RC/RLC
   - modulator mean and linearity
   - harmonic-correction math
@@ -93,4 +105,5 @@ Documentation:
 - [ ] Replace ASSUMPTION values with datasheet or measured numbers, especially the TT pad delays.
 
 Keeping in step with the chip:
-- [ ] Update `afe/chip.py` and `afe/host.py` whenever `docs/todo.md` items land in the RTL.
+- [x] Update `afe/chip.py` and `afe/host.py` to the v2 core (ID 0xA2).
+- [ ] Re-run `sim/cosim/run.py` after every RTL change; update `afe/chip.py` when it fails.

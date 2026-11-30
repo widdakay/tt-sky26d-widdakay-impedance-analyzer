@@ -12,11 +12,16 @@ Area figures are not estimated here; check each item with `make synth` against t
 
 Suggested order: 1, 2, 5, 6 first; then 4 if it fits; then 3 and 7.
 
+**Status with the v2 core (ID 0xA2):** items 1, 2 and 3 are in (2 and 3 as sine weights and a
+ΔΣ sine DAC rather than the 3-square sums proposed here), 6 is half done (falling-edge capture, no
+clock inversion), and 4, 5, 7 are open. The simulator models v2 (`sim/afe/chip.py`, checked
+cycle-for-cycle against `src/project.v` by `sim/cosim/run.py`).
+
 ## 1. Long windows accumulated on-chip (highest value)
 
-- [ ] Programmable window of 256·2ⁿ samples, n = 0..8 (up to 65,536 = one full NCO period for any FWORD)
-- [ ] Accumulators widened to ~18–24 bits
-- [ ] Burst SPI read with auto-incrementing address
+- [x] Programmable window of 256·2ⁿ samples, n = 0..8 (up to 65,536 = one full NCO period for any FWORD)
+- [x] Accumulators widened to ~18–24 bits (v2: 21 bits, read as 24-bit sign-extended)
+- [x] Burst SPI read with auto-incrementing address
 
 Problems it removes:
 - **Dead time.** A 256-clk window needs ~1,500 clk of SPI readout (5 transactions at the SCK limit),
@@ -31,10 +36,11 @@ Expected gain: about 7× faster acquisitions, and no dependence on synchronous h
 
 ## 2. Harmonic-cancelling reference weights (biggest accuracy fix)
 
-- [ ] Replace the ±1 weight with the sum of three squares at −45°, 0°, +45°, using integer weights
-      2 : 3 : 2 or 5 : 7 : 5 (approximating 1 : √2 : 1)
-- [ ] Same construction for Q (+90°)
-- [ ] Control bit to fall back to rectangular ±1 for bring-up
+- [x] Replace the ±1 weight with the sum of three squares at −45°, 0°, +45°, using integer weights
+      2 : 3 : 2 or 5 : 7 : 5 (approximating 1 : √2 : 1). v2 instead uses 32-step 5-bit sine
+      weights (H3 −53.7 dB, H5 −34.7 dB), `CFG.sine_corr`
+- [x] Same construction for Q (+90°)
+- [x] Control bit to fall back to rectangular ±1 for bring-up
 
 Problem: the ±1 square reference correlates with the 3rd and 5th harmonics at 1/9 and 1/25
 strength. On a 10 kΩ‖1 nF DUT at ~10 kHz that gave −18% |Z| error. Fixing it on the board took an
@@ -53,7 +59,12 @@ Implementation notes:
 
 ## 3. Harmonic-cancelled excitation outputs (optional, nearly free)
 
-- [ ] Drive the −45° and +45° squares on the unused uo[6] and uo[7]
+- [x] Drive the −45° and +45° squares on the unused uo[6] and uo[7]. v2 instead has a 7-bit
+      first-order ΔΣ sine DAC on uo[1] (`CFG.dac_en`). Simulated spectrum (bit-exact model):
+      ROM rounding alone gives H3 −43 dB, and at 256 clk/cycle the first-order loop's idle tones
+      raise this to H3 −39 dB, H5 −38 dB. At the other rates checked (67, 1,024 and 4,096
+      clk/cycle) H3 stays near −43 dB.
+      docs/info.md says the only spurs are at 63f and 65f, which is not quite true.
 
 The board sums uo[6], uo[1] and uo[7] with resistors in a 1 : √2 : 1 ratio to make a drive with no
 3rd or 5th harmonic. That reduces the current spikes into capacitive DUTs, which clipped the TIA in
@@ -79,7 +90,8 @@ from the least sensitive setting.
 ## 6. Timing insurance (cheap)
 
 - [ ] Control bit to invert the forwarded clock on uo[5]
-- [ ] Control bit to capture ui[3] on the falling clk edge (re-timed internally)
+- [x] Control bit to capture ui[3] on the falling clk edge (re-timed internally), `CFG.adc_neg`.
+      `sim.cli timing` lists margins for both edges vs the forwarded-clock delay
 
 With the assumed TT pad delays the simulator shows 32.7 ns setup and 13.7 ns hold margin on
 ui[3]. Those delays are guesses, so this lets a board be rescued if they're wrong. Same as

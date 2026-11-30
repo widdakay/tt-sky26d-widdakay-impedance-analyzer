@@ -29,7 +29,7 @@ def _pool(fn, jobs):
         return list(ex.map(fn, jobs))
 
 
-def point(cfg, dut: D.DUT, fixture: D.Fixture, f: float, n_min=64, strategy="tile", seed=1,
+def point(cfg, dut: D.DUT, fixture: D.Fixture, f: float, n_min=64, strategy="full", seed=1,
           harmonics=None, open_short=False, settings=None) -> dict:
     """Full host measurement of one DUT at one frequency, with truth and diagnostics."""
     t0 = time.time()
@@ -45,9 +45,15 @@ def point(cfg, dut: D.DUT, fixture: D.Fixture, f: float, n_min=64, strategy="til
     return dict(dut=dut.name, f=m["f"], fword=m["fword"], Z=[m["Z"].real, m["Z"].imag],
                 Zt=[zt.real, zt.imag], err_mag=em, err_ph=ep, rel_unc=m["rel_unc"],
                 rng=s["rng"], amp=s["amp"], pga_v=s["pga_v"], pga_i=s["pga_i"], lpf=m["lpf"],
-                n_win=m["n_win"], time_s=m["time_s"], fails=m["fails"], wall=time.time() - t0,
+                n_win=m["n_win"], ws=m["chip"]["win_shift"], mode=mode_str(m["chip"]),
+                time_s=m["time_s"], fails=m["fails"], wall=time.time() - t0,
                 fit_err=float(np.abs(dut.fit_error([m["f"]])[0])) if any(
                     e[0].upper() in ("CPE", "COLE") for e in dut.elements) else 0.0)
+
+
+def mode_str(c: dict) -> str:
+    return (f"ws{c['win_shift']} {'sinW' if c['sine_corr'] else 'rectW'}"
+            f" {'dac' if c['dac_en'] else 'sq'}")
 
 
 def open_short_comp(cfg, fixture, f, n_min, seed, harmonics):
@@ -239,4 +245,20 @@ def timing_sweep(cfg, key="d_uo5", values=None) -> List[dict]:
         c["timing"][key] = float(v)
         tm = T.analyze(c)
         out.append(dict(value=float(v), **tm.as_dict()))
+    return out
+
+
+def timing_edges(cfg, key="d_uo5", values=None) -> List[dict]:
+    """Setup/hold margins with each ui[3] capture edge (CFG.adc_neg 0 / 1) vs a delay."""
+    values = values if values is not None else np.arange(0, 41e-9, 2e-9)
+    out = []
+    for v in values:
+        row = dict(value=float(v))
+        for neg in (0, 1):
+            c = copy.deepcopy(cfg)
+            c["timing"][key] = float(v)
+            c.setdefault("chip", {})["adc_neg"] = neg
+            tm = T.analyze(c)
+            row[f"setup{neg}"], row[f"hold{neg}"], row[f"lat{neg}"] = tm.setup_margin, tm.hold_margin, tm.latency
+        out.append(row)
     return out

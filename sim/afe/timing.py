@@ -6,6 +6,10 @@ decision instants, theta after each chip edge:
     theta = d_ck - t_cmp
 d_ck is the DFF clock edge after the chip edge (forwarded uo[5], or the shared oscillator) and
 t_cmp is the comparator delay (the DFF latches what the comparator saw t_cmp earlier).
+
+ui[3] capture edge (chip CFG.adc_neg): 0 = rising clk edge; 1 = falling edge half a clk earlier
+(re-timed inside the chip and used at the next rising edge; `latency` counts that rising edge);
+"auto" picks the edge with the larger worst-case margin, as a host would at bring-up.
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ class Timing:
     hold_margin: float
     p_error: float      # probability that a capture violates setup/hold (jitter, Gaussian)
     sigma: float        # rms arrival spread used for p_error
+    adc_neg: int = 0    # capture edge used (CFG.adc_neg)
 
     def as_dict(self):
         return asdict(self)
@@ -57,17 +62,30 @@ def analyze(cfg: dict) -> Timing:
     # ui[3] arrival measured from the chip edge whose decision instant precedes it
     a = d_ck + tco + float(t["d_ui"])
     setup, hold, unc = float(t["chip_setup"]), float(t["chip_hold"]), float(t["chip_unc"])
-    L = max(1, math.ceil((a + setup) / h))
-    # if the value arrives before the edge L-1 hold window closes it is captured by edge L-1
-    setup_m = L * h - a - setup
-    hold_m = a - (L - 1) * h - hold
     sigma = math.sqrt(float(t["jitter_rms"]) ** 2 + (unc / 3) ** 2)
-    sm, hm = setup_m - unc, hold_m - unc
     from math import erf, sqrt
+
     def q(x):
         return 0.5 * (1 - erf(x / (sigma * sqrt(2)))) if sigma > 0 else float(x < 0)
+
+    def edge(neg):
+        off = 0.5 * h if neg else 0.0          # capture instant of "edge L" is L*h - off
+        L = max(1, math.ceil((a + setup + off) / h))
+        # if the value arrives before the edge L-1 hold window closes it is captured by edge L-1
+        setup_m = L * h - off - a - setup
+        hold_m = a - ((L - 1) * h - off) - hold
+        return L, setup_m, hold_m
+
+    sel = cfg.get("chip", {}).get("adc_neg", 0)
+    if str(sel) == "auto":
+        cand = [(min(edge(n)[1:]), -n, n) for n in (0, 1)]
+        neg = max(cand)[2]
+    else:
+        neg = int(sel)
+    L, setup_m, hold_m = edge(neg)
+    sm, hm = setup_m - unc, hold_m - unc
     p = q(setup_m) + q(hold_m)
-    return Timing(h, theta, exc_n, exc_phi, dac_n, dac_phi, L, a, sm, hm, min(p, 1.0), sigma)
+    return Timing(h, theta, exc_n, exc_phi, dac_n, dac_phi, L, a, sm, hm, min(p, 1.0), sigma, neg)
 
 
 def capture(q: np.ndarray, tm: Timing, rng: np.random.Generator) -> np.ndarray:
