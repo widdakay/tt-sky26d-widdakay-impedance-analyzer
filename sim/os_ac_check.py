@@ -1,8 +1,11 @@
 """Noise-free AC check of open/short compensation at 1 Mohm (see sim/README.md TODO)."""
+import sys
 import numpy as np
+import yaml
 from sim.afe import board as B, dut as D
 from sim.afe.engine import Engine
-cfg = B.load_cfg("sim/boards/ref.yaml")
+# optional: python3 -m sim.os_ac_check override.yaml
+cfg = B.load_cfg("sim/boards/ref.yaml", yaml.safe_load(open(sys.argv[1])) if len(sys.argv) > 1 else None)
 fx = D.fixture_from({})
 f = np.array([30517.6, 100097.7])
 w = 2 * np.pi * f

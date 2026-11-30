@@ -100,8 +100,14 @@ Accuracy problems to resolve:
   - It is deterministic, in the netlist: a noise-free AC analysis (`python3 -m sim.os_ac_check`)
     reproduces it (+3.9° / +12.7° vs +3.7° / +13.2° simulated). In that analysis the open reads
     +0.54 pF. With a 1 MΩ resistor the extra admittance is negative (about −0.2 pF after the TIA's
-    Cf), as if resistive current paths had a series lag that the open does not. Suspect: VMID
-    ripple through the TIA noise gain, which scales with 1/Z_dut. Unconfirmed.
+    Cf), as if resistive current paths had a series lag that the open does not.
+  - Cause, from AC checks with `sim/boards/checks/*.yaml`: it is the relays. A stiff VMID or an
+    ideal TIA changes nothing. Ideal relays (no Coff, Cs, Cd) cut it to +1.5° / +5.1°, which is
+    the standard's own 0.15 pF (1.6° / 5.4°). The relay strays (off contacts to the five
+    standards, contact capacitance to ground) are not a simple admittance across the DUT, which
+    is what open compensation assumes. Next: confirm with ideal relays plus
+    `cal_model_cpar`, then find which relay capacitances matter (likely the off cal-position
+    contacts, which put each standard in series with Coff between the drive and LC).
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
