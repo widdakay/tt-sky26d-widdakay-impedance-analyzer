@@ -110,6 +110,19 @@ stage and switch, and the low-amplitude divider and switch. It is as accurate as
 board up to about 100 kHz, and gives 1–4% / ≤2° at 300 kHz (reference: ≤3% / ≤0.9°). Keep the
 second filter section: dropping it costs a lot at high |Z| and 300 kHz. Keep all five TIA ranges.
 
+Above 100 kHz, with the sine DAC up to 1.25 MHz (`build/exp/board4.yaml`: 10 Ω, 1 kΩ, 100 kΩ,
+1 nF, 10 kΩ ∥ 1 nF at 100, 300, 600 kHz and 1 MHz), both boards degrade alike:
+
+| | Reference | simple3 |
+|---|---|---|
+| 100 kHz, worst | 0.44% / 0.66° | 0.44% / 0.68° |
+| 300–600 kHz, worst | 2.9% / 4.0° | 3.6% / 3.9° |
+| 1 MHz, worst | 6.9% / 6.5° | 7.0% / 6.4° |
+| 10 Ω at 1 MHz | +6.9% / +0.6° | −5.6% / −4.3° |
+| Mean time per point (incl. autorange) | 58 ms | 53 ms |
+
+The PGA only clearly helps the 10 Ω phase at 600 kHz–1 MHz.
+
 ## Still open
 
 - 1 MHz: resistors are 0.1–0.2% / ≤0.8° with the sine DAC at OSR 20 (now the default up to
