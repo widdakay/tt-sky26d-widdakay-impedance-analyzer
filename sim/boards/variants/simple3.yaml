@@ -1,0 +1,9 @@
+# Two-section excitation filter with 5 decade-spaced settings (dual 5:1 or 8:1 mux, 10 caps
+# instead of 16), unity PGA, one drive amplitude with a 47-ohm series resistor.
+excitation:
+  lpf_c: [162.0e-9, 16.2e-9, 1.62e-9, 162.0e-12, 51.0e-12]
+  r_series: 47.0
+  div:
+    lo: null
+host:
+  pga: false
