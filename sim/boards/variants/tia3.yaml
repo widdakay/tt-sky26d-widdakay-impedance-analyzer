@@ -1,0 +1,8 @@
+# Three TIA ranges (100 x steps) with matching on-board standards: two relays and two standards fewer.
+tia:
+  rf: [100.0, 10.0e3, 1.0e6]
+  cf: [100.0e-12, 1.0e-12, 0.3e-12]
+positions:
+  cal_r: [100.0, 10.0e3, 1.0e6]
+host:
+  autorange_lo_counts: 2.0   # one ladder step is 100x: stop below full scale (256)

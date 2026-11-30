@@ -46,9 +46,12 @@ def load_cfg(path: str, override: Optional[dict] = None) -> dict:
 
 
 def merge(a: dict, b: dict) -> dict:
+    """Recursive dict merge; a None value in b deletes that key."""
     out = copy.deepcopy(a)
     for k, v in b.items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict):
+        if v is None:
+            out.pop(k, None)
+        elif isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = merge(out[k], v)
         else:
             out[k] = copy.deepcopy(v)

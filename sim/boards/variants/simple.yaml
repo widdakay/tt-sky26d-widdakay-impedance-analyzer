@@ -1,0 +1,16 @@
+# All simplifications together (see the single-change files in this directory):
+# 1st-order 5-setting excitation filter, unity PGA, 3 TIA ranges, one amplitude.
+excitation:
+  lpf_order: 1
+  lpf_c: [162.0e-9, 16.2e-9, 1.62e-9, 162.0e-12, 51.0e-12]
+  div:
+    lo: null
+tia:
+  rf: [100.0, 10.0e3, 1.0e6]
+  cf: [100.0e-12, 1.0e-12, 0.3e-12]
+positions:
+  cal_r: [100.0, 10.0e3, 1.0e6]
+host:
+  pga: false
+  lpf_ratio: 0.4
+  autorange_lo_counts: 2.0

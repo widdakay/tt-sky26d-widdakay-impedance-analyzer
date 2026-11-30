@@ -1,0 +1,4 @@
+# One excitation amplitude: no 'lo' divider or amplitude switch.
+excitation:
+  div:
+    lo: null

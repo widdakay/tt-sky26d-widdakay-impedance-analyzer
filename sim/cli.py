@@ -59,7 +59,7 @@ def pr_points(rr):
             continue
         print(f"  {r['dut']:<22} f={r['f']:>10.1f}  |Z| err {r['err_mag']:+7.3f}%  ph err {r['err_ph']:+7.3f} deg"
               f"  unc {100 * r['rel_unc']:.3f}%  rng{r['rng']} {r['amp']} pga {r['pga_v']}/{r['pga_i']}"
-              f"  lpf{r['lpf']} {r.get('mode', '')}  t={r['time_s'] * 1e3:.1f} ms  {'LIMIT:' + ','.join(r['fails']) if r['fails'] else ''}")
+              f"  lpf{r['lpf']} {r.get('mode', '')}  t={r['time_s'] * 1e3:.1f}+{r.get('autorange_s', 0) * 1e3:.0f} ms  {'LIMIT:' + ','.join(r['fails']) if r['fails'] else ''}")
 
 
 # ------------------------------------------------------------------ commands

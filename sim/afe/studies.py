@@ -46,7 +46,7 @@ def point(cfg, dut: D.DUT, fixture: D.Fixture, f: float, n_min=64, strategy="ful
                 Zt=[zt.real, zt.imag], err_mag=em, err_ph=ep, rel_unc=m["rel_unc"],
                 rng=s["rng"], amp=s["amp"], pga_v=s["pga_v"], pga_i=s["pga_i"], lpf=m["lpf"],
                 n_win=m["n_win"], ws=m["chip"]["win_shift"], mode=mode_str(m["chip"]),
-                time_s=m["time_s"], fails=m["fails"], wall=time.time() - t0,
+                time_s=m["time_s"], autorange_s=m["autorange_s"], fails=m["fails"], wall=time.time() - t0,
                 fit_err=float(np.abs(dut.fit_error([m["f"]])[0])) if any(
                     e[0].upper() in ("CPE", "COLE") for e in dut.elements) else 0.0)
 

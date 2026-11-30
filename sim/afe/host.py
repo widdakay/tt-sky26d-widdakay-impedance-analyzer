@@ -231,24 +231,29 @@ class Host:
         lo_c = float(self.cfg["host"].get("autorange_lo_counts", 10.0))
         n_quick = n_quick or self.n_windows(F, 4)
         nr = len(self.cfg["tia"]["rf"])
-        ladder = [("lo", 0)] + [("hi", k) for k in range(nr)]
+        has_lo = "lo" in self.cfg["excitation"]["div"]
+        ladder = ([("lo", 0)] if has_lo else []) + [("hi", k) for k in range(nr)]
+        pga_hi = 10 if self.cfg["host"].get("pga", True) else 1
         log = []
+        clocks = 0
         choice, pga_i = ladder[-1], 1
         for amp, k in ladder:
             st = B.State(pos="dut", rng=k, amp=amp, lpf=lpf, mux="i", pga=1)
             a = self.acquire(eng, st, F, n_quick)
+            clocks += a.clocks
             log.append((amp, k, round(abs(a.X), 1)))
             if abs(a.X) >= lo_c:
                 choice = (amp, k)
                 break
         else:
-            pga_i = 10
+            pga_i = pga_hi
         amp, k = choice
         stv = B.State(pos="dut", rng=k, amp=amp, lpf=lpf, mux="v", pga=1)
         av = self.acquire(eng, stv, F, n_quick)
-        pga_v = 10 if abs(av.X) < lo_c else 1
+        clocks += av.clocks
+        pga_v = pga_hi if abs(av.X) < lo_c else 1
         log.append(("v", round(abs(av.X), 1)))
-        return dict(rng=k, amp=amp, pga_i=pga_i, pga_v=pga_v, log=log)
+        return dict(rng=k, amp=amp, pga_i=pga_i, pga_v=pga_v, log=log, clocks=clocks)
 
     # -------------------------------------------------------------- impedance
     def channel_pair(self, eng: Engine, pos: str, s: dict, lpf: int, F: int, n_win: int,
@@ -363,7 +368,8 @@ class Host:
             Zo, Zs = open_short
             Z = (Z - Zs) / (1 - (Z - Zs) / Zo)
         return dict(f=fa, fword=F, Z=complex(Z), rel_unc=float(math.sqrt(var)), settings=s, lpf=lpf,
-                    n_win=n_win, chip=ccfg, harmonics=list(harmonics), clocks=int(clocks), time_s=clocks / self.fclk, fails=fails,
+                    n_win=n_win, chip=ccfg, harmonics=list(harmonics), clocks=int(clocks), time_s=clocks / self.fclk,
+                    autorange_s=float(s.get("clocks", 0)) / self.fclk, fails=fails,
                     XV=complex(XV), XI=complex(XI))
 
 
