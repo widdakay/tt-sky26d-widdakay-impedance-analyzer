@@ -17,7 +17,8 @@
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 20,
+  "//": "This project: 50 ns (20 MHz). Worst setup slack is ~+13.8 ns; see docs/validation.md.",
+  "CLOCK_PERIOD": 50,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
@@ -70,5 +71,18 @@
   "MAGIC_DEF_LABELS": 0,
 
   "//": "Only export pin area in LEF (without any connected nets)",
-  "MAGIC_WRITE_LEF_PINONLY": 1
+  "MAGIC_WRITE_LEF_PINONLY": 1,
+
+  "//": "Project-specific repair settings (see docs/validation.md). With template defaults,",
+  "//": "LibreLane 3.0.14 picks weak delay cells as fanout buffers (66-127 slow-corner",
+  "//": "slew violations); excluding them and repairing at the ss/ff corners clears them.",
+  "CTS_SINK_CLUSTERING_SIZE": 8,
+  "DESIGN_REPAIR_MAX_SLEW_PCT": 40,
+  "RSZ_CORNERS": ["nom_ss_100C_1v60", "nom_ff_n40C_1v95"],
+  "EXTRA_EXCLUDED_CELLS": [
+    "sky130_fd_sc_hd__dly*",
+    "sky130_fd_sc_hd__clkdlybuf4s*",
+    "sky130_fd_sc_hd__buf_1",
+    "sky130_fd_sc_hd__clkbuf_1"
+  ]
 }
