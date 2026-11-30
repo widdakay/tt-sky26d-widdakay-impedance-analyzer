@@ -1,0 +1,157 @@
+# Reference front-end board for tt_um_widdakay_lockin_impedance (see docs/board.md).
+# Every number carries its source:
+#   DS      = typical value from the part's datasheet (read the current datasheet before layout)
+#   DESIGN  = a value chosen for this board
+#   ASSUMPTION = estimated; no measured or published number was available
+# Any key can be overridden by a second YAML file (--board-override) or by Monte Carlo.
+
+clock:
+  f: 20.0e6              # DESIGN: info.yaml clock_hz
+  source: uo5            # uo5 = DFF clocked by the forwarded clock; board = shared oscillator
+
+timing:                  # Tiny Tapeout pad + mux path delays: ASSUMPTION (measure on the demo board)
+  d_uo: 8.0e-9           # chip-internal clk edge -> uo[1] at the PCB
+  d_uo5: 8.0e-9          # chip-internal clk edge -> uo[5] at the PCB
+  d_ui: 4.0e-9           # ui[3] at the PCB -> project input flop
+  d_clk_in: 4.0e-9       # clk pin -> chip-internal edge (only for source: board)
+  d_board_ck: 1.0e-9     # oscillator -> DFF clock pin (only for source: board)
+  jitter_rms: 50.0e-12   # forwarded-clock edge jitter at the DFF
+  chip_setup: 0.3e-9     # input flop setup (sky130 hd dfrtp, ~0.1-0.3 ns)
+  chip_hold: 0.3e-9
+  chip_unc: 1.5e-9       # extra +/- uncertainty of the ui[3] path (pad skew, corners): ASSUMPTION
+
+supplies:
+  vdd: 3.3               # DESIGN: analog and logic supply
+  vref: 2.5              # DESIGN: REF3025-class reference
+  ref_noise: 1.0e-6      # V/rtHz at the reference output, ASSUMPTION (DS ~ 0.3-1 uV/rtHz class)
+  ref_noise_fc: 1.0e3    # Hz, roll-off from the reference output capacitor, ASSUMPTION
+  vmid_c: 1.0e-6         # DESIGN: VMID divider filter capacitor
+  vmid_riso: 10.0        # DESIGN: buffer isolation resistor into the VMID decoupling
+  vmid_cdec: 10.0e-6     # DESIGN: VMID decoupling (X7R; ESR/ESL not modelled)
+
+parts:
+  opamp:
+    OPA365:              # DS (TI OPA365): 50 MHz CMOS RRIO, 2.2-5.5 V
+      part: OPA365
+      a0: 1.0e6
+      gbw: 50.0e6
+      p2: 150.0e6        # ASSUMPTION (gives ~70 deg phase margin at unity gain)
+      rout: 40.0         # ASSUMPTION (open-loop output resistance)
+      cin_cm: 2.0e-12
+      cin_diff: 6.0e-12
+      en: 4.5e-9
+      en_fc: 500.0       # ASSUMPTION (1/f corner)
+      in: 4.0e-15
+      sr: 25.0e6
+      iout: 40.0e-3      # ASSUMPTION (linear output current at 3.3 V)
+      vos: 0.0
+      vout_min: 0.02
+      vout_max: 3.28
+    ADA4807:             # DS (ADI ADA4807-1): 180 MHz bipolar RRIO, 2.7-10 V
+      part: ADA4807
+      a0: 3.0e5
+      gbw: 180.0e6
+      p2: 500.0e6        # ASSUMPTION
+      rout: 30.0         # ASSUMPTION
+      cin_cm: 1.0e-12
+      cin_diff: 1.5e-12
+      en: 3.1e-9
+      en_fc: 100.0       # ASSUMPTION
+      in: 0.7e-12
+      sr: 225.0e6
+      iout: 30.0e-3      # ASSUMPTION
+      vos: 0.0
+      vout_min: 0.05
+      vout_max: 3.25
+  switch:
+    relay:               # DS-class signal reed relay (e.g. Pickering/Coto), Form A
+      ron: 0.15
+      coff: 0.2e-12
+      cs: 0.5e-12
+      cd: 0.5e-12
+    tmux8:               # DS-class 8:1 CMOS mux (TMUX1108 class), per channel
+      ron: 5.0
+      coff: 1.0e-12
+      cs: 2.0e-12
+      cd: 1.5e-12
+    tmux:                # DS-class low-voltage CMOS switch (TMUX1101/ADG719 class)
+      ron: 5.0
+      coff: 3.0e-12
+      cs: 4.0e-12
+      cd: 4.0e-12
+  logic:
+    buf:                 # 74LVC2G125 powered from VREF (2.5 V): DS tpd, ASSUMPTION rout/tau
+      tpd: 3.0e-9
+      rout: 15.0
+      tau: 0.7e-9
+    dff:                 # 74LVC1G74 at 3.3 V
+      tco: 3.5e-9        # DS typ
+  comparator:            # TLV3501: DS tpd 4.5 ns, hysteresis 6 mV
+    tpd: 4.5e-9
+    hyst: 6.0e-3
+    offset: 1.0e-3       # DS typ +-1 mV (worst case is larger; Monte Carlo varies it)
+    noise_rms: 0.2e-3    # ASSUMPTION (input-referred, per decision)
+    cin: 2.0e-12
+
+excitation:
+  # uo[1] -> 74LVC buffer powered from VREF (clean 0/VREF square) -> divider to VMID
+  # -> optional RC low-pass -> unity-gain buffer -> series R -> Hc.
+  div:                   # DESIGN: [R_top, R_bottom]; amplitude = VREF/2 * Rb/(Rt+Rb)
+    hi: [1500.0, 1000.0] # +-0.50 V
+    lo: [2400.0, 100.0]  # +-0.05 V
+  amp_switch: tmux
+  # DESIGN: R_lpf + one of 8 caps to VMID (8:1 mux) at the buffer input. A square drive into a
+  # capacitive DUT gives TIA current spikes ~ (corner/f) x the fundamental, so the host picks the
+  # first corner >= lpf_ratio x f. Order 2: -3 dB corners ~230 Hz ... ~730 kHz in half decades.
+  lpf_r: 1000.0
+  lpf_order: 2           # DESIGN: 1 = single RC; 2 = second RC section (R x lpf_r2_ratio, C / ratio)
+  lpf_r2_ratio: 1.0      # DESIGN: 10 put the mux common-node C (~16 pF) at 10 kohm -> pole ~700 kHz
+  lpf_c: [162.0e-9, 51.1e-9, 16.2e-9, 5.11e-9, 1.62e-9, 511.0e-12, 162.0e-12, 51.0e-12]
+  lpf_switch: tmux8
+  opamp: ADA4807
+  r_series: 10.0         # DESIGN: isolates the buffer from cable capacitance
+
+positions:               # DUT / calibration selection, 4-pole reed relays per position
+  switch: relay
+  cal_r: [100.0, 1000.0, 10.0e3, 100.0e3, 1.0e6]   # DESIGN: 0.1 % on-board standards
+  cal_c_par: 0.15e-12    # ASSUMPTION: pad/trace capacitance across each standard
+
+tia:
+  opamp: OPA365
+  rf: [100.0, 1000.0, 10.0e3, 100.0e3, 1.0e6]      # DESIGN
+  cf: [100.0e-12, 10.0e-12, 1.0e-12, 0.5e-12, 0.3e-12]   # DESIGN
+  switch: relay
+
+vsense:                  # two followers + unity difference amplifier (Kelvin voltage)
+  opamp: OPA365
+  r: 1000.0              # DESIGN: 0.1 % resistor network
+
+mux:
+  switch: tmux           # selects V-sense, TIA output or VMID into the PGA
+
+pga:
+  opamp: ADA4807
+  rf: 9000.0             # DESIGN: gain 10; gain 1 by a switch across Rf (Rg always connected)
+  rg: 1000.0
+  switch: tmux
+
+modulator:
+  type: dsm1             # dsm1 | dsm2 | comparator | dither
+  opamp: ADA4807
+  r_in: 10.0e3           # DESIGN: full scale +-VREF/2 * r_in/r_fb = +-1.25 V
+  r_fb: 10.0e3
+  c1: 100.0e-12          # DESIGN: tau = 1 us (62 mV per clk at full scale)
+  # dsm2 only (CIFB, NTF ~ (1-z^-1)^2, states scaled by 1/4): see docs/board.md
+  dsm2: {r_in: 10.0e3, r_fb1: 10.0e3, c1: 20.0e-12, r12: 2500.0, r_fb2: 6670.0, c2: 20.0e-12}
+  dither: {amp: 1.5, f: 1.234567e6}   # dither mode only: triangle amplitude (V pk) and frequency
+
+host:
+  sck_half_clk: 8        # chip limit: SCK half period >= 8 clk
+  spi_overhead_clk: 27   # CSN setup/hold per transaction (as test/test.py)
+  settle_us: 200.0       # wait after any relay/mux/range change
+  relay_settle_us: 1000.0
+  lpf_ratio: 0.7         # host: smallest excitation corner >= lpf_ratio * f (see docs/board.md)
+  harmonics: [3, 5]      # host: odd harmonics measured and removed from each channel
+  autorange_lo_counts: 10.0
+  target_unc: 0.002      # host: adaptive averaging to 0.2 % relative standard error per channel...
+  max_windows: 1024      # ...but at most this many windows per channel (~92 ms at 20 MHz)

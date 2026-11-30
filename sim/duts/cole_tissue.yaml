@@ -1,0 +1,4 @@
+name: Cole tissue model
+description: R0 1 kohm, Rinf 200 ohm, tau 1 us (160 kHz), alpha 0.75 (bio-impedance class)
+elements:
+  - [COLE, A, B, 1000, 200, 1.0e-6, 0.75]

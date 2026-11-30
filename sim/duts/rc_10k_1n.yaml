@@ -1,0 +1,4 @@
+name: 10 kOhm || 1 nF
+kind: rc_par
+r: 10000
+c: 1.0e-9
