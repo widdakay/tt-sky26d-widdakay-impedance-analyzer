@@ -87,6 +87,13 @@ When the modulator saturates, phase-tiled I/Q results average to about 0, not ±
 tell "overloaded" from "too small", and the host autorange had to work around this by climbing gain
 from the least sensitive setting.
 
+The v2 simulation hit this again. When the host calibrated a large DUT's range on its on-board
+standard with PGA ×10, the standard drove the modulator to about 5 V. The counts looked normal
+and K came out wrong: an open fixture read 1.4 kΩ instead of −j9 MΩ. The host now predicts the
+standard's level, which is a workaround. A sticky overload flag would have exposed it directly,
+so this is the most useful item for a future revision. It is about a 6-bit run counter and one
+flag bit in an existing register.
+
 ## 6. Timing insurance (cheap)
 
 - [ ] Control bit to invert the forwarded clock on uo[5]
