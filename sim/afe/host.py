@@ -375,6 +375,9 @@ class Host:
             if key not in self.cal_cache:
                 c, cc, cf, _ = self.channel_pair(eng, f"cal{s['rng']}", s_cal, lpf, F, n_win, harmonics, noise)
                 Rc = B.cal_r(self.cfg, s["rng"])
+                if self.cfg["host"].get("cal_model_cpar", False):
+                    # the standard as the host knows it: R in parallel with its pad capacitance
+                    Rc = Rc / (1 + 2j * math.pi * fa * Rc * float(self.cfg["positions"]["cal_c_par"]))
                 self.cal_cache[key] = (Rc * c["i"][0] / c["v"][0], c["v"][1] + c["i"][1], cc, cf)
             K, vK, cc, cf = self.cal_cache[key]
             var += vK

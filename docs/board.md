@@ -127,8 +127,10 @@ The PGA only clearly helps the 10 Ω phase at 600 kHz–1 MHz.
 
 - 1 MHz: resistors are 0.1–0.2% / ≤0.8° with the sine DAC at OSR 20 (now the default up to
   clk/16). Capacitive DUTs are still 2–3%. Re-run the variants with this default.
-- Open/short compensation over-corrects (1 MΩ: +3.8° at 30 kHz instead of −2.4°). The measured
-  open is about 0.57 pF; only about 0.3 pF of fixture stray is across the DUT.
+- Open/short compensation over-corrects (1 MΩ: +3.8° at 30 kHz instead of −2.4°). Half of that
+  comes from calibrating against the 1 MΩ standard as if it were a pure resistor: it has
+  0.15 pF across it. The rest is not explained yet (`sim/README.md`). On a real board the
+  standards' own capacitance has to be known, or the top standard made lower than 1 MΩ.
 - Replace `ASSUMPTION` values with datasheet or measured numbers. TT pad delays matter most for
   the capture edge.
 - Nothing here is checked against SPICE or hardware yet (see `sim/README.md`).

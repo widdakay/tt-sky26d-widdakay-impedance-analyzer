@@ -37,7 +37,12 @@ def point(cfg, dut: D.DUT, fixture: D.Fixture, f: float, n_min=64, strategy="ful
     host = H.Host(cfg, strategy=strategy, seed=seed)
     osc = None
     if open_short:
-        osc = open_short_comp(cfg, fixture, f, n_min, seed, harmonics)
+        # as an LCR meter: range the DUT first, then measure open and short on that same range
+        if settings is None:
+            settings = host.autorange(eng, host_f(host, f), H.choose_fword(f, host.fclk),
+                                      host.lpf_for(host_f(host, f)))
+        osc = open_short_comp(cfg, fixture, f, n_min, seed, harmonics,
+                              settings if cfg["host"].get("os_same_range", True) else None)
     m = host.measure(eng, f, n_min=n_min, harmonics=harmonics, open_short=osc, settings=settings)
     zt = complex(dut.z(m["f"])[0])
     em, ep = H.errors(m["Z"], zt)
@@ -56,15 +61,22 @@ def mode_str(c: dict) -> str:
             f" {'dac' if c['dac_en'] else 'sq'}")
 
 
-def open_short_comp(cfg, fixture, f, n_min, seed, harmonics):
-    """Measure the fixture open and short (as an LCR meter's open/short correction)."""
+def host_f(host, f):
+    return H.choose_fword(f, host.fclk) * host.fclk / 65536
+
+
+def open_short_comp(cfg, fixture, f, n_min, seed, harmonics, settings=None):
+    """Measure the fixture open and short (as an LCR meter's open/short correction). With
+    `settings` (the DUT's range, amplitude and gains) the open is measured on the DUT's range;
+    the short always autoranges (on a high range it would be all noise)."""
     res = []
     for pos in ("open", "short"):
         eng = Engine(cfg, None, fixture)
         host = H.Host(cfg, seed=seed + 17)
         # measure() always uses position 'dut'; map it to the fixture state via a wrapper engine
         eng2 = _PosEngine(eng, pos)
-        m = host.measure(eng2, f, n_min=n_min, harmonics=harmonics)
+        m = host.measure(eng2, f, n_min=n_min, harmonics=harmonics,
+                         settings=settings if pos == "open" else None)
         res.append(m["Z"])
     return tuple(res)
 

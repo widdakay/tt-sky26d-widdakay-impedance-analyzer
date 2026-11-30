@@ -62,9 +62,8 @@ subtraction:
   1 kΩ-reactance capacitor is still −2.7% / −0.4° (`build/exp/mhz.yaml` experiment).
 - **High |Z| at high f (1 MΩ above 10 kHz, pF capacitors):** errors grow as ωRC with the 0.3 pF fixture
   stray across the DUT (1 MΩ: −2.4° at 30 kHz, −6° at 100 kHz). The meter sees DUT + fixture.
-  Open/short compensation (`--open-short`) over-corrects (1 MΩ: +3.8° at 30 kHz, +13° at 100 kHz).
-  The measured open (about 0.57 pF) is larger than the stray actually across the DUT. Not yet
-  understood; don't rely on it.
+  Open/short compensation (`--open-short`) over-corrects (1 MΩ: +3.8° at 30 kHz, +13° at 100 kHz;
+  +2.1° / +7.8° with `host.cal_model_cpar`). Not yet understood; don't rely on it (see TODO).
 
 v2 against the v1 scheme (1 kΩ, `compare --what strategy`): whole-period integrations are 5–17×
 faster than phase-tiled 256-sample windows at the same accuracy, and need no host clock lock.
@@ -90,8 +89,15 @@ Board and host fixes the simulator has found:
 Accuracy problems to resolve:
 - [ ] **1 MHz.** Resistors are fine with the DAC at OSR 20. Capacitive DUTs are still 2–3%.
       An unfiltered setting was worse; 4× averaging helps the noise only.
-- [ ] **Open/short compensation over-corrects** (see Status). Compare the measured open with the
-      fixture model node by node.
+- [ ] **Open/short compensation over-corrects** (see Status). Narrowed down so far (1 MΩ,
+      `build/exp/os2.yaml`, `os3.yaml`):
+  - Part of it is calibration: the host takes the 1 MΩ standard as a pure resistor, but it has
+    0.15 pF across it. With `host.cal_model_cpar: true` the over-correction halves (30 kHz:
+    +3.8° → +2.1°; 100 kHz: +13° → +7.8°).
+  - Measuring the open on the DUT's range (`studies.open_short_comp`, now the default) changes
+    nothing.
+  - The open still reads about 0.2 pF more than the stray the DUT sees. Next: compare the
+    open-state and DUT-state admittances node by node in the netlist.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
