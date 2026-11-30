@@ -52,7 +52,7 @@ mutate:
 
 synth:
 	mkdir -p build
-	$(EDA) yosys -q -p 'read_verilog src/project.v; synth -top $(TOP); check -assert; dfflibmap -liberty $(LIB); abc -liberty $(LIB); opt_clean; tee -q -o build/synth_stat.txt stat -liberty $(LIB)'
+	$(EDA) yosys -q -p 'read_liberty -lib $(LIB); read_verilog src/project.v; synth -top $(TOP); check -assert; dfflibmap -liberty $(LIB); abc -liberty $(LIB); opt_clean; tee -q -o build/synth_stat.txt stat -liberty $(LIB)'
 	@grep -E 'Chip area|cells$$|sequential' build/synth_stat.txt
 
 tt:

@@ -13,7 +13,7 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "PL_TARGET_DENSITY_PCT": 60,
+  "PL_TARGET_DENSITY_PCT": 78,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
@@ -77,8 +77,10 @@
   "//": "LibreLane 3.0.14 picks weak delay cells as fanout buffers (66-127 slow-corner",
   "//": "slew violations); excluding them and repairing at the ss/ff corners clears them.",
   "CTS_SINK_CLUSTERING_SIZE": 8,
-  "DESIGN_REPAIR_MAX_SLEW_PCT": 40,
-  "RSZ_CORNERS": ["nom_ss_100C_1v60", "nom_ff_n40C_1v95"],
+  "DESIGN_REPAIR_MAX_SLEW_PCT": 20,
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 20,
+  "RSZ_CORNERS": ["max_ss_100C_1v60", "min_ff_n40C_1v95"],
   "EXTRA_EXCLUDED_CELLS": [
     "sky130_fd_sc_hd__dly*",
     "sky130_fd_sc_hd__clkdlybuf4s*",

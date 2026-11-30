@@ -2,7 +2,9 @@
 
 Candidate upgrades to `tt_um_widdakay_lockin_impedance` ([`src/project.v`](../src/project.v)) while remaining inside a **single 1×1 Tiny Tapeout digital tile** (`161 × 111.52 µm`, `16,493.3 µm²` core).
 
-In the current build ([`validation.md`](validation.md)), standard-cell area is **8,939.8 µm² (~54.2% utilization)**, leaving roughly **7,500 µm²** of core budget (before routing/buffering margin) for these digital upgrades.
+> **Status (v2, 2026-11-30):** multi-window accumulation, burst SPI readout, the ΔΣ sine DAC, weighted-sine correlation and capture-edge selection below are implemented ([`validation.md`](validation.md)). Multi-channel operation is not. The tile is now at **13,241.4 µm² (80.3% utilization)**, so little room remains for it. The rest of this page is the original v1 plan, kept for reference.
+
+In the v1 build, standard-cell area was **8,939.8 µm² (~54.2% utilization)**, leaving roughly **7,500 µm²** of core budget (before routing/buffering margin) for these digital upgrades.
 
 ---
 

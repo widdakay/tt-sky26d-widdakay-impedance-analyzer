@@ -15,4 +15,9 @@ if ! docker ps --format '{{.Names}}' | grep -qx "$NAME"; then
 fi
 case "$PWD/" in "$ROOT"/*) REL="${PWD#"$ROOT"}" ;; *) REL="" ;; esac
 printf -v CMD '%q ' "$@"
-exec docker exec -w "/work$REL" "$NAME" bash -lc "$CMD"
+# Forward the variables verif/run.sh and verif/mutate.py read (docker exec does not).
+ENVS=()
+for v in DUT VVP NOCOMPILE JOBS; do
+  if [ -n "${!v:-}" ]; then ENVS+=(-e "$v=${!v}"); fi
+done
+exec docker exec ${ENVS[@]+"${ENVS[@]}"} -w "/work$REL" "$NAME" bash -lc "$CMD"
