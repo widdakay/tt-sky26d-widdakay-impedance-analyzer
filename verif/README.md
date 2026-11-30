@@ -9,16 +9,17 @@ use the container.
 | File | Purpose |
 |---|---|
 | `tb_selfcheck.v` | Exhaustive self-checking RTL bench (`make selfcheck`) |
-| `tb_gate.v` | Compact pin-level bench for routed netlists (`verif/run.sh gate`) |
+| `tb_gate.v` | Compact pin-level bench for routed netlists, incl. sine weights, DS DAC and negedge capture (`verif/run.sh gate`) |
 | `tb_spec.v` | Independent bench written from `docs/info.md` alone, with its own NCO, SPI and window reference model; fits fixed pipeline latencies once per run (`make spec`, `make spec-gl`) |
-| `mutate.py` | Applies 6 deliberate RTL bugs and checks that `tb_spec.v` catches them (`make mutate`) |
+| `mutate.py` | Applies 18 deliberate RTL bugs and checks that `tb_spec.v` catches them (`make mutate`) |
 
 `tb_spec.v` ends with `RESULT: PASS` or `RESULT: FAIL (n failing checks)`. A final
 block of out-of-spec informational tests (SCK half-period of 3 clk) does not
 affect the result; `+nooos` skips it. Seeds are independent, so several can run in
 parallel (`NOCOMPILE=1` reuses the compiled bench).
 
-Expected mutation result: m1–m4 and m6 are CAUGHT. m5 (phase clear while busy) is
-flagged only out-of-spec, because it cannot occur at the documented SPI timing.
+Expected mutation result: all 18 are CAUGHT. (In v1, m5, phase clear while busy,
+was only reachable out of spec; v2 integrations of 2+ windows outlast an SPI frame.)
+`tools/eda.sh` forwards `DUT`, `VVP`, `NOCOMPILE` and `JOBS` into the container.
 If the RTL changes, `mutate.py` reports a mutation whose pattern no longer matches
 as SKIPPED.

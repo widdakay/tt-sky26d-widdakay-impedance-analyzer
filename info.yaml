@@ -3,7 +3,7 @@ project:
   title:        "Lock-in Impedance Front End"  # Project title
   author:       "Erik Meike"  # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Digital lock-in core for impedance sensing: coherent excitation and 1-bit I/Q correlation"
+  description:  "Lock-in impedance core: coherent DS-sine/square excitation and weighted-sine 1-bit I/Q correlation"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     20000000  # Clock frequency in Hz (or 0 if not applicable)
 
@@ -34,7 +34,7 @@ pinout:
 
   # Outputs
   uo[0]: "SPI MISO"
-  uo[1]: "Excitation / I ref"
+  uo[1]: "Excitation (DS sine or square)"
   uo[2]: "Q ref (+90 deg)"
   uo[3]: "Capture window"
   uo[4]: "Result ready"

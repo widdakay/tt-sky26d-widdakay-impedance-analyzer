@@ -74,9 +74,10 @@ Outputs go to `runs/wokwi/`. Neither `runs/` nor `tt/` is tracked.
 ## Status
 
 Built with the TTSKY26d toolchain (LibreLane 3.0.14, sky130 PDK `8afc8346`):
-54.2% utilization; zero DRC, LVS, and antenna errors; zero setup, hold, slew, and cap
+80.3% utilization; zero DRC, LVS, and antenna errors; zero setup, hold, slew, and cap
 violations across nine corners; one count-only clock-root fanout warning. RTL and
-gate-level tests pass. The KLayout precheck decks run only in CI. See
+gate-level tests pass; the spec bench catches 18/18 deliberate RTL mutations
+(`docs/layout.jpg` still shows the v1 layout). The KLayout precheck decks run only in CI. See
 [docs/validation.md](docs/validation.md).
 
 ![Layout](docs/layout.jpg)
