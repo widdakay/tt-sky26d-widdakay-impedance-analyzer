@@ -51,29 +51,46 @@ Chip changes suggested by the results so far are in [`docs/todo.md`](../docs/tod
 
 ## Status
 
-Last quick resistor map (`map --kind r --quick`):
-- **Mid band:** within ~0.6% / 0.35° for 1 kΩ–1 MΩ at 1.2 kHz and 29 kHz. The exception is 1 MΩ at
-  29 kHz, which is 2.5° off.
-- **1 MHz:** not working yet (errors of several % to ~40%).
-- **10 Ω at 1.2 kHz:** +16%.
+Full maps with the v2 chip (`map --kind r` and `--kind c`, 6 impedances × 8 frequencies from 305 Hz
+to 1 MHz). Default host: sine weights, sine DAC up to 312.5 kHz, whole-period integrations, mid-channel
+subtraction:
+- **10 Ω–100 kΩ (R and C), 305 Hz–100 kHz:** within 0.7% / 0.45°, most points within 0.3% / 0.2°.
+  Each point takes 10–80 ms, plus 2–90 ms of autorange.
+- **300 kHz:** 1–3% / ≤1.3°, with 1–4% uncertainty (10 Ω has the most noise).
+- **1 MHz:** still poor: 0.4–11% / up to 5°. Square drive above 312.5 kHz; see TODO.
+- **High |Z| at high f (1 MΩ above 10 kHz, pF capacitors):** errors grow as ωRC with the 0.3 pF fixture
+  stray across the DUT (1 MΩ: −2.4° at 30 kHz, −6° at 100 kHz). The meter sees DUT + fixture, which is
+  what open/short compensation (`--open-short`) is for.
 
-Board fixes the simulator has already found:
+v2 against the v1 scheme (1 kΩ, `compare --what strategy`): whole-period integrations are 5–17×
+faster than phase-tiled 256-sample windows at the same accuracy, and need no host clock lock.
+Random start phases with 256-sample windows give −12% at 610 Hz.
+
+Chip modes (10 kΩ ∥ 1 nF, `compare --what chipmode`): only sine weights with the sine DAC stay within
+0.5% / 0.75° from 1.2 kHz to 100 kHz without host harmonic correction. A square drive into this DUT
+costs 10–15% with either weighting, because the TIA overloads and nothing flags it.
+
+Board and host fixes the simulator has found:
 - PGA gain-switch topology
 - VMID decoupling
 - switched 2nd-order excitation filter (a square drive into capacitive DUTs overloaded the TIA)
 - second filter stage impedance (8:1 mux capacitance)
+- VMID ripple at the modulator: the DAC is ground-referenced, so the excitation divider's 1 mA load
+  on VMID entered every channel (+13–17% on 10 Ω below 1.2 kHz). The host now subtracts the mux
+  'mid' channel (`host.mid_subtract`). A stiffer VMID (feedback taken after the isolation resistor)
+  would remove it in hardware.
+- settling scaled to the excitation filter (`host.settle_tau`)
 
 ## Simulator TODO
 
 Accuracy problems to resolve:
-- [ ] **1 MHz.** The highest filter corner (~817 kHz) is below 0.7·f, so the drive is attenuated to
-      about 1/7 of full scale and the result is noisy. Add a higher corner or an unfiltered setting,
-      raise the gain at high f, and re-check.
-- [ ] **10 Ω at 1.2 kHz, +16%.** Not explained yet. Suspects: 1/f noise, small cal-channel signal,
-      single tile set (no uncertainty estimate).
-- [ ] **1 MΩ at 29 kHz, 2.5° phase.** Check strays and relay Coff against the on-board 1 MΩ standard.
-- [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 and harmonics 3/5 were chosen from
-      one DUT at one frequency.
+- [ ] **1 MHz.** The highest filter corner (~730 kHz) is below 0.7·f, so the drive is attenuated
+      and the result is noisy. Add a higher corner or an unfiltered setting, raise the gain at high
+      f, and re-check.
+- [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
+- [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
+- [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
+      frequency.
 
 Not built or not yet run:
 - [ ] RTL co-simulation backend: drive `src/project.v` from the analog model (not only from
