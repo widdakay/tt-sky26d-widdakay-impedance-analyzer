@@ -137,7 +137,9 @@ Accuracy problems to resolve:
     +1.4° / +4.8°, which is the standard's own pad capacitance.
   - Full simulation (`build/exp/os4.yaml`): T-switch + `cal_model_cpar` + open/short puts 1 MΩ,
     100 kΩ and 10 pF at 30 and 100 kHz all within 0.87% / 0.48°. Before: up to −5.4% / −6.1°.
-    Still to do: the high-|Z| rows of the maps with this setup.
+  - At 300 kHz (`build/exp/os5.yaml`): 1 MΩ +1.8% / +0.4° (was −15% / −8°); the 1 MΩ-reactance
+    capacitor +0.6% / +1.6° (was −39% / +37°); 100 kΩ −1.9% / +0.1°. At 1 MHz it is still poor:
+    1 MΩ +5.5% / +13° (was −72% / −61°), pF capacitors −1.5 to −7.9%.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
