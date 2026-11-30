@@ -75,7 +75,14 @@ def build(cfg: dict, st: State, dut: Optional[DUT], fixture: Fixture) -> Circuit
     blocks.resistor(ckt, "VDIV", "0", 10e3, "vdiv_b")
     ckt.C("VDIV", "0", float(cfg["supplies"]["vmid_c"]))
     sp = cfg["supplies"]
-    blocks.opamp(ckt, "vmid", "VDIV", "VMID_O", "VMID_O", oa["OPA365"])
+    if sp.get("vmid_dual_fb", False):
+        # dual-loop buffer: DC feedback from VMID (after riso) through rfb, AC from the op-amp
+        # output through cfb, so the 10 uF load stays stable and VMID's impedance is ~riso/loop gain
+        blocks.opamp(ckt, "vmid", "VDIV", "VMID_FB", "VMID_O", oa["OPA365"])
+        blocks.resistor(ckt, "VMID", "VMID_FB", float(sp.get("vmid_rfb", 1.0e3)), "vmid_rfb")
+        ckt.C("VMID_O", "VMID_FB", float(sp.get("vmid_cfb", 100.0e-9)))
+    else:
+        blocks.opamp(ckt, "vmid", "VDIV", "VMID_O", "VMID_O", oa["OPA365"])
     blocks.resistor(ckt, "VMID_O", "VMID", float(sp.get("vmid_riso", 10.0)), "vmid_iso")
     ckt.C("VMID", "0", float(sp.get("vmid_cdec", 10e-6)))
 

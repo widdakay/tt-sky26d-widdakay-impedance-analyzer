@@ -1,0 +1,6 @@
+# One drive amplitude: drop the 'lo' divider and amplitude switch, limit 10-ohm current with a
+# 47-ohm series resistor instead (0.5 V / 57 ohm ~ 9 mA).
+excitation:
+  r_series: 47.0
+  div:
+    lo: null

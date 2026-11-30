@@ -1,0 +1,10 @@
+# VMID buffer with dual feedback (DC from after the 10-ohm isolation resistor, AC from the op-amp
+# output). Tried as a hardware alternative to host.mid_subtract: excitation-to-VMID ripple is 5x
+# lower at 300 Hz but unchanged at 1.2 kHz and above (AC feedback takes over at ~1.6 kHz, which
+# the 10 uF load needs for stability), so it does not replace the host subtraction.
+supplies:
+  vmid_dual_fb: true
+  vmid_rfb: 1.0e3
+  vmid_cfb: 100.0e-9
+host:
+  mid_subtract: false
