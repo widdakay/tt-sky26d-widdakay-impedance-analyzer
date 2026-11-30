@@ -164,7 +164,9 @@ host:
   settle_tau: 10         # host: and >= this many excitation-filter time constants after enabling
   lpf_ratio: 0.7         # host: smallest excitation corner >= lpf_ratio * f (see docs/board.md)
   harmonics: [3, 5]      # host: odd harmonics measured and removed (square drive + rectangular only)
-  dac_osr_min: 64        # host: dac_en auto uses the sine DAC while clk/f >= this (312.5 kHz at 20 MHz)
+  dac_osr_min: 16        # host: dac_en auto uses the sine DAC while clk/f >= this (1.25 MHz at 20 MHz).
+                         # 64 (the datasheet's OSR) left 1 MHz on the square drive: R 0.4-1.6 % /
+                         # up to 2.3 deg; with the DAC at OSR 20: 0.1-0.2 % / <= 0.8 deg, 1/3 the noise
   win_shift_min: 4       # host: integrations >= 4096 clk (SPI dead time ~1,400 clk each)
   min_integrations: 2    # host: integrations per record at least (strategy full), for a spread
   async_jitter_clk: 64   # host: random start latency per integration (unsynchronised SPI)

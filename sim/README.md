@@ -52,15 +52,19 @@ Chip changes suggested by the results so far are in [`docs/todo.md`](../docs/tod
 ## Status
 
 Full maps with the v2 chip (`map --kind r` and `--kind c`, 6 impedances × 8 frequencies from 305 Hz
-to 1 MHz). Default host: sine weights, sine DAC up to 312.5 kHz, whole-period integrations, mid-channel
+to 1 MHz). Default host: sine weights, sine DAC (up to 312.5 kHz in these maps; now up to 1.25 MHz), whole-period integrations, mid-channel
 subtraction:
 - **10 Ω–100 kΩ (R and C), 305 Hz–100 kHz:** within 0.7% / 0.45°, most points within 0.3% / 0.2°.
   Each point takes 10–80 ms, plus 2–90 ms of autorange.
 - **300 kHz:** 1–3% / ≤1.3°, with 1–4% uncertainty (10 Ω has the most noise).
-- **1 MHz:** still poor: 0.4–11% / up to 5°. Square drive above 312.5 kHz; see TODO.
+- **1 MHz:** was 0.4–11% / up to 5° with the square drive above 312.5 kHz. With the sine DAC used
+  up to clk/16 (now the default, `host.dac_osr_min: 16`), 100 Ω–10 kΩ are 0.1–0.2% / ≤0.8°. A
+  1 kΩ-reactance capacitor is still −2.7% / −0.4° (`build/exp/mhz.yaml` experiment).
 - **High |Z| at high f (1 MΩ above 10 kHz, pF capacitors):** errors grow as ωRC with the 0.3 pF fixture
-  stray across the DUT (1 MΩ: −2.4° at 30 kHz, −6° at 100 kHz). The meter sees DUT + fixture, which is
-  what open/short compensation (`--open-short`) is for.
+  stray across the DUT (1 MΩ: −2.4° at 30 kHz, −6° at 100 kHz). The meter sees DUT + fixture.
+  Open/short compensation (`--open-short`) over-corrects (1 MΩ: +3.8° at 30 kHz, +13° at 100 kHz).
+  The measured open (about 0.57 pF) is larger than the stray actually across the DUT. Not yet
+  understood; don't rely on it.
 
 v2 against the v1 scheme (1 kΩ, `compare --what strategy`): whole-period integrations are 5–17×
 faster than phase-tiled 256-sample windows at the same accuracy, and need no host clock lock.
@@ -84,9 +88,10 @@ Board and host fixes the simulator has found:
 ## Simulator TODO
 
 Accuracy problems to resolve:
-- [ ] **1 MHz.** The highest filter corner (~730 kHz) is below 0.7·f, so the drive is attenuated
-      and the result is noisy. Add a higher corner or an unfiltered setting, raise the gain at high
-      f, and re-check.
+- [ ] **1 MHz.** Resistors are fine with the DAC at OSR 20. Capacitive DUTs are still 2–3%.
+      An unfiltered setting was worse; 4× averaging helps the noise only.
+- [ ] **Open/short compensation over-corrects** (see Status). Compare the measured open with the
+      fixture model node by node.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
