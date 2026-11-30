@@ -96,8 +96,12 @@ Accuracy problems to resolve:
     +3.8° → +2.1°; 100 kHz: +13° → +7.8°).
   - Measuring the open on the DUT's range (`studies.open_short_comp`, now the default) changes
     nothing.
-  - The open still reads about 0.2 pF more than the stray the DUT sees. Next: compare the
-    open-state and DUT-state admittances node by node in the netlist.
+  - The open still reads about 0.2 pF more than the stray the DUT sees.
+  - It is deterministic, in the netlist: a noise-free AC analysis (`python3 -m sim.os_ac_check`)
+    reproduces it (+3.9° / +12.7° vs +3.7° / +13.2° simulated). In that analysis the open reads
+    +0.54 pF. With a 1 MΩ resistor the extra admittance is negative (about −0.2 pF after the TIA's
+    Cf), as if resistive current paths had a series lag that the open does not. Suspect: VMID
+    ripple through the TIA noise gain, which scales with 1/Z_dut. Unconfirmed.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
