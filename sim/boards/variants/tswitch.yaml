@@ -1,0 +1,4 @@
+# T-switched calibration standards: a deselected standard is shorted to VMID at both pads (Form-C
+# relays or one extra shunt contact per standard). Removes the off-contact path that broke
+# open/short compensation (see sim/README.md).
+positions: {tswitch: true}

@@ -110,8 +110,11 @@ Accuracy problems to resolve:
   - It is the off-contact capacitance. With Coff = 0 (and `cal_model_cpar`) the result is
     −0.24° / −0.73°. Without Cs/Cd it gets worse (+8.6° / +25°): the contact-to-ground
     capacitance acts as an accidental guard. The off cal-position contacts couple the drive into
-    LC through each standard. Next: model T-switched standards (deselected standard tied to
-    VMID) and re-run the open/short study.
+    LC through each standard.
+  - Fix (AC check): T-switched standards (`variants/tswitch.yaml`: a deselected standard is shorted
+    to VMID) plus `cal_model_cpar` give −0.20° / −0.58° after compensation. T-switch alone leaves
+    +1.4° / +4.8°, which is the standard's own pad capacitance. Still to do: re-run the
+    time-domain open/short study and the maps with both.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one

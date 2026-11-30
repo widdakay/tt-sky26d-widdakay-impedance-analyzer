@@ -137,6 +137,11 @@ def build(cfg: dict, st: State, dut: Optional[DUT], fixture: Fixture) -> Circuit
                 ckt.R(node, t, 0.01)
         blocks.resistor(ckt, ta, tb, float(r), f"cal{k}")
         ckt.C(ta, tb, float(ps["cal_c_par"]))
+        if ps.get("tswitch", False) and not onk:
+            # T-switch: a deselected standard's pads are tied to VMID by a shunt contact, so the
+            # off contacts' capacitance from the drive lines no longer reaches LC through it
+            for t in (ta, tb):
+                blocks.switch(ckt, t, "VMID", True, rel, f"pos_cal{k}_shunt_{t}")
 
     # ------------------------------------------------ TIA (LC is the inverting input)
     ti = cfg["tia"]

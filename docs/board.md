@@ -133,7 +133,9 @@ The PGA only clearly helps the 10 Ω phase at 600 kHz–1 MHz.
   relays (0.2 pF each in the model). It couples the drive into LC through each standard, which
   open compensation cannot remove (`sim/README.md`). Suggested board change: T-switch the
   standards (Form-C relays, or a shunt contact that ties a deselected standard to VMID), and know
-  the standards' pad capacitance. Not yet simulated. On a real board the
+  the standards' pad capacitance. In the noise-free AC check this brings compensated 1 MΩ from
+  +3.9° / +12.7° to −0.2° / −0.6° at 30 / 100 kHz (`variants/tswitch.yaml` with
+  `host.cal_model_cpar`). It costs one contact per standard. On a real board the
   standards' own capacitance has to be known, or the top standard made lower than 1 MΩ.
 - Replace `ASSUMPTION` values with datasheet or measured numbers. TT pad delays matter most for
   the capture edge.
