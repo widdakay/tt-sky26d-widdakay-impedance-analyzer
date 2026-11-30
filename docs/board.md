@@ -135,7 +135,9 @@ The PGA only clearly helps the 10 Ω phase at 600 kHz–1 MHz.
   standards (Form-C relays, or a shunt contact that ties a deselected standard to VMID), and know
   the standards' pad capacitance. In the noise-free AC check this brings compensated 1 MΩ from
   +3.9° / +12.7° to −0.2° / −0.6° at 30 / 100 kHz (`variants/tswitch.yaml` with
-  `host.cal_model_cpar`). It costs one contact per standard. On a real board the
+  `host.cal_model_cpar`). The full simulation agrees. With open/short compensation, 1 MΩ, 100 kΩ
+  and 10 pF at 30 and 100 kHz are all within 0.87% / 0.48° (before: up to −5.4% / −6.1°;
+  `build/exp/os4.yaml`). It costs one contact per standard. On a real board the
   standards' own capacitance has to be known, or the top standard made lower than 1 MΩ.
 - Replace `ASSUMPTION` values with datasheet or measured numbers. TT pad delays matter most for
   the capture edge.

@@ -82,8 +82,9 @@ Capacitors (C chosen for the given |Z| at each f):
 - **300 kHz–1 MHz:** 100 Ω–10 kΩ resistors stay within 2.2% / 1.3°. 10 Ω and capacitors are 1–6%.
 - **|Z|·f above about 3·10⁹ Ω·Hz** (1 MΩ from 10 kHz, 100 kΩ capacitors from 30 kHz): errors grow
   as ωRC with the strays across the DUT. These are the fixture's 0.3 pF plus the deselected
-  calibration relays' off-contact capacitance. Open/short compensation cannot remove the relay
-  part unless the standards are T-switched (see TODO).
+  calibration relays' off-contact capacitance. With T-switched standards (`variants/tswitch.yaml`),
+  `host.cal_model_cpar` and `--open-short`, 1 MΩ, 100 kΩ and 10 pF at 30 and 100 kHz are within
+  0.87% / 0.48° (see TODO for how this was traced).
 
 v2 against the v1 scheme (1 kΩ, `compare --what strategy`): whole-period integrations are 5–17×
 faster than phase-tiled 256-sample windows at the same accuracy, and need no host clock lock.
@@ -109,7 +110,7 @@ Board and host fixes the simulator has found:
 Accuracy problems to resolve:
 - [ ] **1 MHz.** Resistors are fine with the DAC at OSR 20. Capacitive DUTs are still 2–3%.
       An unfiltered setting was worse; 4× averaging helps the noise only.
-- [ ] **Open/short compensation over-corrects** (see Status). Narrowed down so far (1 MΩ,
+- [x] **Open/short compensation over-corrects** (fixed with T-switched standards; see Status). Narrowed down so far (1 MΩ,
       `build/exp/os2.yaml`, `os3.yaml`):
   - Part of it is calibration: the host takes the 1 MΩ standard as a pure resistor, but it has
     0.15 pF across it. With `host.cal_model_cpar: true` the over-correction halves (30 kHz:
@@ -133,8 +134,10 @@ Accuracy problems to resolve:
     LC through each standard.
   - Fix (AC check): T-switched standards (`variants/tswitch.yaml`: a deselected standard is shorted
     to VMID) plus `cal_model_cpar` give −0.20° / −0.58° after compensation. T-switch alone leaves
-    +1.4° / +4.8°, which is the standard's own pad capacitance. Still to do: re-run the
-    time-domain open/short study and the maps with both.
+    +1.4° / +4.8°, which is the standard's own pad capacitance.
+  - Full simulation (`build/exp/os4.yaml`): T-switch + `cal_model_cpar` + open/short puts 1 MΩ,
+    100 kΩ and 10 pF at 30 and 100 kHz all within 0.87% / 0.48°. Before: up to −5.4% / −6.1°.
+    Still to do: the high-|Z| rows of the maps with this setup.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
