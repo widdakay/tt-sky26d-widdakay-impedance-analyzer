@@ -106,9 +106,12 @@ Accuracy problems to resolve:
     the standard's own 0.15 pF (1.6° / 5.4°). The relay strays (off contacts to the five
     standards, contact capacitance to ground) are not a simple admittance across the DUT, which
     is what open compensation assumes. Confirmed: ideal relays plus `cal_model_cpar` leave
-    −0.12° / −0.31° after compensation. Next: find which relay capacitances matter (likely the
-    off cal-position contacts, which put each standard in series with Coff between the drive
-    and LC), and whether a guard or a different relay arrangement removes them.
+    −0.12° / −0.31° after compensation.
+  - It is the off-contact capacitance. With Coff = 0 (and `cal_model_cpar`) the result is
+    −0.24° / −0.73°. Without Cs/Cd it gets worse (+8.6° / +25°): the contact-to-ground
+    capacitance acts as an accidental guard. The off cal-position contacts couple the drive into
+    LC through each standard. Next: model T-switched standards (deselected standard tied to
+    VMID) and re-run the open/short study.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one
