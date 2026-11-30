@@ -80,6 +80,11 @@ parts:
       coff: 1.0e-12
       cs: 2.0e-12
       cd: 1.5e-12
+    wire:                # a fixed connection (for board variants that drop a switch)
+      ron: 0.01
+      coff: 0.0
+      cs: 0.0
+      cd: 0.0
     tmux:                # DS-class low-voltage CMOS switch (TMUX1101/ADG719 class)
       ron: 5.0
       coff: 3.0e-12
@@ -156,12 +161,14 @@ host:
   spi_overhead_clk: 27   # CSN setup/hold per transaction (as test/test.py); 2 per integration
   settle_us: 200.0       # wait after any relay/mux/range change
   relay_settle_us: 1000.0
+  settle_tau: 10         # host: and >= this many excitation-filter time constants after enabling
   lpf_ratio: 0.7         # host: smallest excitation corner >= lpf_ratio * f (see docs/board.md)
   harmonics: [3, 5]      # host: odd harmonics measured and removed (square drive + rectangular only)
   dac_osr_min: 64        # host: dac_en auto uses the sine DAC while clk/f >= this (312.5 kHz at 20 MHz)
   win_shift_min: 4       # host: integrations >= 4096 clk (SPI dead time ~1,400 clk each)
   min_integrations: 2    # host: integrations per record at least (strategy full), for a spread
   async_jitter_clk: 64   # host: random start latency per integration (unsynchronised SPI)
+  mid_subtract: true     # host: subtract the mux 'mid' channel (VMID ripple at the modulator)
   autorange_lo_counts: 10.0
   target_unc: 0.002      # host: adaptive averaging to 0.2 % relative standard error per channel...
   max_windows: 1024      # ...but at most this many windows per channel (~92 ms at 20 MHz)

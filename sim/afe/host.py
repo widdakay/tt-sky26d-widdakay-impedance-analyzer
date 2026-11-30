@@ -52,6 +52,8 @@ def choose_fword(f: float, fclk: float, tol: float = 0.02) -> int:
     for F in range(lo, hi + 1):
         if F > 0x8000:
             break
+        if abs(F - f0) > tol * f0:           # the integer range can overshoot at tiny FWORD
+            continue
         if (tz(F), -abs(F - f0)) > (tz(best), -abs(best - f0)):
             best = F
     return best
@@ -137,11 +139,21 @@ class Host:
         return dict(fword=F, win_shift=self.win_shift(F), dac_en=self.dac_en(F), sine_corr=self.sine_corr)
 
     # -------------------------------------------------------------- one record
-    def schedule(self, F: int, n_win: int, rng: np.random.Generator):
+    def settle_clk(self, st: Optional[B.State]) -> int:
+        """Wait after enabling: host.settle_us, and at least host.settle_tau time constants of
+        the selected excitation filter (the record starts from the excitation switched off)."""
+        n = self.settle
+        if st is not None:
+            fc = B.lpf_corners(self.cfg, st.amp)[st.lpf]
+            if math.isfinite(fc) and fc > 0:
+                n = max(n, int(float(self.cfg["host"].get("settle_tau", 10)) / (2 * math.pi * fc) * self.fclk))
+        return n
+
+    def schedule(self, F: int, n_win: int, rng: np.random.Generator, st: Optional[B.State] = None):
         P = nco_period(F)
         ws = self.win_shift(F)
         n_s = chip.n_samples(ws)
-        s0 = self.e0 + self.settle
+        s0 = self.e0 + self.settle_clk(st)
         if self.strategy == "full":
             n_int = max(1, n_win >> ws)
             gaps = n_s + self.gap + rng.integers(0, self.jitter + 1, n_int)
@@ -171,7 +183,7 @@ class Host:
     def acquire(self, eng: Engine, st: B.State, F: int, n_win: int, noise=True) -> Acq:
         seed = self._seed()
         rng = np.random.default_rng(seed)
-        starts, clears, n_edges, ws = self.schedule(F, n_win, rng)
+        starts, clears, n_edges, ws = self.schedule(F, n_win, rng, st)
         dac = self.dac_en(F)
         phase, en = chip.nco(n_edges, F, clears, self.e0)
         exc = chip.excitation(phase, en, dac)
@@ -241,11 +253,17 @@ class Host:
     # -------------------------------------------------------------- impedance
     def channel_pair(self, eng: Engine, pos: str, s: dict, lpf: int, F: int, n_win: int,
                      harmonics=(), noise=True):
-        """X_V and X_I (harmonic-corrected if requested) at one relay position."""
+        """X_V and X_I (harmonic-corrected if requested) at one relay position.
+
+        host.mid_subtract: also measure the mux 'mid' channel (VMID into the PGA) and subtract it
+        from both. The modulator DAC is ground-referenced, so VMID ripple from the excitation
+        divider's load current enters every channel 1:1 at the modulator input; the mid channel
+        measures exactly that term (10 ohm at 1.2 kHz: +13 % without it)."""
         out = {}
         acqs = []
         target = float(self.cfg["host"].get("target_unc", 0.0))
         max_win = int(self.cfg["host"].get("max_windows", n_win))
+        n_used = {}
         for ch, pga in (("v", s["pga_v"]), ("i", s["pga_i"])):
             st = B.State(pos=pos, rng=s["rng"], amp=s["amp"], lpf=lpf, mux=ch, pga=pga)
             a1 = self.acquire(eng, st, F, n_win, noise)
@@ -279,7 +297,22 @@ class Host:
                 acqs.append(a2)
                 recs.append(a2)
                 X, n_tot, sem = combine(recs)
-            var = (sem / max(abs(X), 1e-9)) ** 2
+            n_used[ch] = n_tot
+            out[ch] = (X, sem)
+        if self.cfg["host"].get("mid_subtract", False):
+            # as long as the longer channel record, so its noise adds at most as much again
+            n_mid = self.n_windows(F, max(n_used.values()))
+            am = self.acquire(eng, B.State(pos=pos, rng=s["rng"], amp=s["amp"], lpf=lpf, mux="mid", pga=1),
+                              F, n_mid, noise)
+            acqs.append(am)
+            Xmid, smid = am.X, (am.sem if math.isfinite(am.sem) else 0.0)
+        else:
+            Xmid, smid = 0j, 0.0
+        for ch, pga in (("v", s["pga_v"]), ("i", s["pga_i"])):
+            st = B.State(pos=pos, rng=s["rng"], amp=s["amp"], lpf=lpf, mux=ch, pga=pga)
+            X, sem = out[ch]
+            X = X - Xmid
+            var = (sem ** 2 + smid ** 2) / max(abs(X), 1e-9) ** 2
             for k in harmonics:
                 Fk = k * F
                 if Fk >= 0x8000:
