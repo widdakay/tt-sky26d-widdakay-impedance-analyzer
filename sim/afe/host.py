@@ -331,6 +331,26 @@ class Host:
         fails = sorted({f for a in acqs for f in a.fails})
         return out, clocks, fails, acqs
 
+    def cal_settings(self, s: dict, XV: complex, XI: complex):
+        """Settings for the on-board standard of range s['rng']. The gains stay as for the DUT so
+        they cancel in K = Rc * X_I / X_V, but a DUT much larger than the standard was ranged with
+        PGA gain 10, which can drive the standard's I channel into modulator overload (a 1-bit
+        modulator in overload averages towards 0 rather than pinning, so the host cannot see it).
+        Predict the standard's counts from the DUT's: same drive, so X_Ic ~ X_I * |Z_dut| / Rc and
+        X_Vc ~ X_V * Rc / |Z_dut| (capped at X_V * 10 for a DUT much smaller than Rc). If either
+        exceeds host.cal_fs_counts, measure the standard at the low amplitude (cancels in K)."""
+        fs = float(self.cfg["host"].get("cal_fs_counts", 150.0))
+        if "lo" not in self.cfg["excitation"]["div"] or s["amp"] == "lo":
+            return s
+        Rf = float(self.cfg["tia"]["rf"][s["rng"]])
+        Rc = B.cal_r(self.cfg, s["rng"])
+        z_est = abs(XV / XI) * Rf * s["pga_i"] / s["pga_v"] if abs(XI) > 0 else math.inf
+        xi_c = abs(XI) * z_est / Rc
+        xv_c = abs(XV) * min(Rc / max(z_est, 1e-12), 10.0)
+        if max(xi_c, xv_c) > fs:
+            return dict(s, amp="lo")
+        return s
+
     def measure(self, eng: Engine, f: float, n_min: int = 64, harmonics=None, cal=True,
                 settings: Optional[dict] = None, noise=True, open_short=None) -> dict:
         if harmonics is None:
@@ -349,10 +369,11 @@ class Host:
         var = vV + vI
         K = None
         if cal:
-            key = (s["rng"], s["amp"], s["pga_v"], s["pga_i"], lpf, F, tuple(harmonics),
+            s_cal = self.cal_settings(s, XV, XI)
+            key = (s["rng"], s_cal["amp"], s["pga_v"], s["pga_i"], lpf, F, tuple(harmonics),
                    self.strategy, tuple(sorted(ccfg.items())))
             if key not in self.cal_cache:
-                c, cc, cf, _ = self.channel_pair(eng, f"cal{s['rng']}", s, lpf, F, n_win, harmonics, noise)
+                c, cc, cf, _ = self.channel_pair(eng, f"cal{s['rng']}", s_cal, lpf, F, n_win, harmonics, noise)
                 Rc = B.cal_r(self.cfg, s["rng"])
                 self.cal_cache[key] = (Rc * c["i"][0] / c["v"][0], c["v"][1] + c["i"][1], cc, cf)
             K, vK, cc, cf = self.cal_cache[key]

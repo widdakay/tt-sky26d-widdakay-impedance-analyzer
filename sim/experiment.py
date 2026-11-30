@@ -36,10 +36,11 @@ def main(argv):
     duts = spec.get("duts") or [spec["dut"]]
     duts = [yaml.safe_load(open(d)) if isinstance(d, str) else d for d in duts]
     variants = {k: load_variant(v or {}) for k, v in spec["variants"].items()}
+    freqs = [float(f) for f in spec["freqs"]]       # YAML 1.1 reads 1.0e6 as a string
     t = time.time()
     res = {k: [] for k in variants}
     for d in duts:
-        out = S.compare_variants(cfg, variants, d, {}, spec["freqs"], n_min=spec.get("n_min", 64))
+        out = S.compare_variants(cfg, variants, d, {}, freqs, n_min=spec.get("n_min", 64))
         for k, rr in out.items():
             res[k] += rr
     for k, rr in res.items():

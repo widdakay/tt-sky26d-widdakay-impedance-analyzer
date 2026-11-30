@@ -55,7 +55,7 @@ def logf(a, b, n):
 def pr_points(rr):
     for r in rr:
         if "error" in r:
-            print(f"  {r.get('dut')} f={r['f']:.0f}: ERROR {r['error']}")
+            print(f"  {r.get('dut')} f={r['f']}: ERROR {r['error']}")
             continue
         print(f"  {r['dut']:<22} f={r['f']:>10.1f}  |Z| err {r['err_mag']:+7.3f}%  ph err {r['err_ph']:+7.3f} deg"
               f"  unc {100 * r['rel_unc']:.3f}%  rng{r['rng']} {r['amp']} pga {r['pga_v']}/{r['pga_i']}"
