@@ -51,19 +51,39 @@ Chip changes suggested by the results so far are in [`docs/todo.md`](../docs/tod
 
 ## Status
 
-Full maps with the v2 chip (`map --kind r` and `--kind c`, 6 impedances × 8 frequencies from 305 Hz
-to 1 MHz). Default host: sine weights, sine DAC (up to 312.5 kHz in these maps; now up to 1.25 MHz), whole-period integrations, mid-channel
-subtraction:
-- **10 Ω–100 kΩ (R and C), 305 Hz–100 kHz:** within 0.7% / 0.45°, most points within 0.3% / 0.2°.
-  Each point takes 10–80 ms, plus 2–90 ms of autorange.
-- **300 kHz:** 1–3% / ≤1.3°, with 1–4% uncertainty (10 Ω has the most noise).
-- **1 MHz:** was 0.4–11% / up to 5° with the square drive above 312.5 kHz. With the sine DAC used
-  up to clk/16 (now the default, `host.dac_osr_min: 16`), 100 Ω–10 kΩ are 0.1–0.2% / ≤0.8°. A
-  1 kΩ-reactance capacitor is still −2.7% / −0.4° (`build/exp/mhz.yaml` experiment).
-- **High |Z| at high f (1 MΩ above 10 kHz, pF capacitors):** errors grow as ωRC with the 0.3 pF fixture
-  stray across the DUT (1 MΩ: −2.4° at 30 kHz, −6° at 100 kHz). The meter sees DUT + fixture.
-  Open/short compensation (`--open-short`) over-corrects (1 MΩ: +3.8° at 30 kHz, +13° at 100 kHz;
-  +2.1° / +7.8° with `host.cal_model_cpar`). Not yet understood; don't rely on it (see TODO).
+Full maps with the final defaults (`map --kind r` / `--kind c`, 6 impedances × 8 frequencies;
+`build/sim/final/`). Host: sine weights, sine DAC up to 1.25 MHz, whole-period integrations,
+mid-channel subtraction, overload-safe calibration. Each cell is |Z| error / phase error:
+
+Resistors:
+
+| \|Z\| | 0.3 kHz | 1 kHz | 3 kHz | 10 kHz | 30 kHz | 100 kHz | 300 kHz | 1 MHz |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 Ω | -0.03% / +0.0° | -0.03% / +0.1° | +0.57% / -0.1° | +0.67% / -0.0° | -0.12% / -0.4° | -0.05% / -0.4° | +2.89% / -0.3° | +6.86% / +0.6° |
+| 100 Ω | +0.02% / -0.0° | +0.05% / -0.0° | +0.13% / -0.0° | +0.05% / -0.0° | -0.01% / -0.0° | +0.37% / -0.2° | +1.07% / +0.6° | -0.22% / +0.1° |
+| 1 kΩ | +0.08% / -0.0° | +0.02% / +0.0° | -0.13% / +0.0° | -0.02% / -0.1° | -0.27% / +0.1° | -0.19% / +0.0° | -0.07% / -0.7° | -0.09% / +0.3° |
+| 10 kΩ | -0.03% / -0.0° | +0.01% / +0.0° | -0.09% / -0.0° | +0.05% / -0.0° | -0.05% / -0.1° | -0.23% / +0.1° | +2.16% / +1.3° | -0.16% / -0.8° |
+| 100 kΩ | -0.02% / +0.0° | +0.06% / -0.0° | -0.00% / -0.1° | +0.02% / -0.1° | +0.17% / -0.0° | -0.40% / -0.3° | +0.98% / -1.2° | -5.97% / -6.5° |
+| 1 MΩ | -0.02% / +0.0° | -0.02% / -0.1° | -0.04% / -0.2° | -0.15% / -0.7° | -0.47% / -2.4° | -4.94% / -6.1° | -15.32% / -8.3° | -71.68% / -60.7° |
+
+Capacitors (C chosen for the given |Z| at each f):
+
+| \|Z\| | 0.3 kHz | 1 kHz | 3 kHz | 10 kHz | 30 kHz | 100 kHz | 300 kHz | 1 MHz |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 Ω | -0.13% / -0.0° | -0.14% / +0.0° | +0.31% / -0.1° | +0.65% / -0.0° | -0.09% / -0.8° | -0.35% / -0.2° | -3.64% / +3.3° | -1.14% / -0.1° |
+| 100 Ω | -0.14% / -0.1° | -0.15% / -0.1° | -0.03% / +0.0° | -0.09% / +0.0° | +0.26% / -0.1° | +0.15% / -0.0° | -1.07% / +0.0° | -2.40% / -0.2° |
+| 1 kΩ | -0.10% / -0.2° | -0.14% / -0.1° | -0.27% / +0.0° | -0.13% / -0.0° | +0.25% / +0.0° | -0.09% / -0.6° | -0.01% / -0.4° | -2.70% / -0.3° |
+| 10 kΩ | -0.16% / -0.2° | -0.20% / -0.2° | -0.22% / -0.1° | -0.04% / +0.0° | -0.08% / +0.1° | -0.29% / +0.1° | -0.39% / -0.5° | -5.99% / +1.2° |
+| 100 kΩ | -0.12% / -0.2° | -0.17% / -0.1° | -0.29% / +0.0° | -0.35% / +0.1° | -0.76% / +0.5° | -3.13% / +1.4° | -8.12% / +4.3° | -27.08% / +9.5° |
+| 1 MΩ | -0.04% / -0.1° | -0.22% / -0.1° | -0.80% / +0.1° | -3.44% / +0.9° | -9.72% / +3.7° | -24.35% / +13.1° | -39.27% / +36.6° | -77.57% / +12.9° |
+
+- **Up to 100 kHz:** resistors from 10 Ω to 100 kΩ and capacitors from 10 Ω to 10 kΩ |Z| are within
+  0.7% / 0.8°, most within 0.3% / 0.2°. Each point takes 10–110 ms plus autorange.
+- **300 kHz–1 MHz:** 100 Ω–10 kΩ resistors stay within 2.2% / 1.3°. 10 Ω and capacitors are 1–6%.
+- **|Z|·f above about 3·10⁹ Ω·Hz** (1 MΩ from 10 kHz, 100 kΩ capacitors from 30 kHz): errors grow
+  as ωRC with the strays across the DUT. These are the fixture's 0.3 pF plus the deselected
+  calibration relays' off-contact capacitance. Open/short compensation cannot remove the relay
+  part unless the standards are T-switched (see TODO).
 
 v2 against the v1 scheme (1 kΩ, `compare --what strategy`): whole-period integrations are 5–17×
 faster than phase-tiled 256-sample windows at the same accuracy, and need no host clock lock.
