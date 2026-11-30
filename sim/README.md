@@ -105,9 +105,10 @@ Accuracy problems to resolve:
     ideal TIA changes nothing. Ideal relays (no Coff, Cs, Cd) cut it to +1.5° / +5.1°, which is
     the standard's own 0.15 pF (1.6° / 5.4°). The relay strays (off contacts to the five
     standards, contact capacitance to ground) are not a simple admittance across the DUT, which
-    is what open compensation assumes. Next: confirm with ideal relays plus
-    `cal_model_cpar`, then find which relay capacitances matter (likely the off cal-position
-    contacts, which put each standard in series with Coff between the drive and LC).
+    is what open compensation assumes. Confirmed: ideal relays plus `cal_model_cpar` leave
+    −0.12° / −0.31° after compensation. Next: find which relay capacitances matter (likely the
+    off cal-position contacts, which put each standard in series with Coff between the drive
+    and LC), and whether a guard or a different relay arrangement removes them.
 - [x] **10 Ω at 1.2 kHz, +16%.** VMID ripple (see above); now within 0.3%.
 - [x] **1 MΩ at 29 kHz, 2.5° phase.** The fixture's 0.3 pF across the DUT, not in the standard.
 - [ ] **Re-validate defaults across the map.** `lpf_ratio` 0.7 was chosen from one DUT at one

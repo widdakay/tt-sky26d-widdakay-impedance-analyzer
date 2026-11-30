@@ -24,7 +24,10 @@ print("Y_dut - 1/1M  (pF eq):", (Yd - 1e-6).imag / w * 1e12, " real:", (Yd - 1e-
 print("Y_open        (pF eq):", Yo.imag / w * 1e12, " real:", Yo.real)
 print("Y_cal - 1/1M  (pF eq):", (Yc - 1e-6).imag / w * 1e12)
 # what the host computes with K from the standard (taken as pure 1 Mohm)
-K = 1e6 * Ic / Vc
+Rc = 1e6
+if cfg["host"].get("cal_model_cpar", False):
+    Rc = Rc / (1 + 1j * w * Rc * float(cfg["positions"]["cal_c_par"]))
+K = Rc * Ic / Vc
 Zm, Zo = K * Vd / Id, K * Vo / Io
 Zc = Zm / (1 - Zm / Zo)
 print("Zm phase deg", np.degrees(np.angle(Zm)), " after open comp", np.degrees(np.angle(Zc)))
