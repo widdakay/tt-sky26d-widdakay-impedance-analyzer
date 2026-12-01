@@ -1,0 +1,2 @@
+positions: {switch: wire}
+host: {cal_model_cpar: true}

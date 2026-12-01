@@ -1,0 +1,5 @@
+# Excitation filter: one RC section (single 8:1 mux, 8 caps fewer); host takes a lower corner.
+excitation:
+  lpf_order: 1
+host:
+  lpf_ratio: 0.4

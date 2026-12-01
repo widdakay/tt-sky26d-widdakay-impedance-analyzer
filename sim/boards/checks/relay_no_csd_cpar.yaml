@@ -1,0 +1,2 @@
+parts: {switch: {relay: {cs: 0.0, cd: 0.0}}}
+host: {cal_model_cpar: true}

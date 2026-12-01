@@ -1,0 +1,11 @@
+# Any two-terminal network between A and B; internal nodes are free names.
+name: Soil probe (contacts + bulk)
+description: two electrode interfaces (CPE || Rct) in series with bulk R || C
+elements:
+  - [R,   A,  m1, 50]
+  - [CPE, m1, m2, 2.0e-5, 0.85]
+  - [R,   m1, m2, 5000]
+  - [R,   m2, m3, 800]
+  - [C,   m2, m3, 30.0e-12]
+  - [CPE, m3, B,  2.0e-5, 0.85]
+  - [R,   m3, B,  5000]

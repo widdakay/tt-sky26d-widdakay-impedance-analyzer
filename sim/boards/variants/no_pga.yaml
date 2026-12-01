@@ -1,0 +1,3 @@
+# No PGA gain step: the PGA stage is a unity follower (op-amp, Rf/Rg and switch could go).
+host:
+  pga: false

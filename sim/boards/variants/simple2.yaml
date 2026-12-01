@@ -1,0 +1,8 @@
+# Recommended simplification (board study, 2026-11-30): single-section excitation filter with
+# 5 decade-spaced settings, unity PGA. Keeps the two drive amplitudes and five TIA ranges.
+excitation:
+  lpf_order: 1
+  lpf_c: [162.0e-9, 16.2e-9, 1.62e-9, 162.0e-12, 51.0e-12]
+host:
+  pga: false
+  lpf_ratio: 0.4

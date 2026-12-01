@@ -75,7 +75,34 @@ simulation is functional and zero-delay (no SDF).
 - Timing uses LibreLane's generic SDC. The forwarded clock → external modulator →
   `ui[3]` round trip, SPI timing, and harness insertion delay need a budget against
   the real test board (`CFG.adc_neg` gives a half-clock choice of capture edge).
-- The harmonic-suppression figures for the sine weights and the DS DAC's analog
-  quality after an RC filter are analytical, not simulated here.
+- The DS DAC's analog quality after an RC filter is not simulated here; see the
+  board simulator (`sim/`) for whole-system results.
 - Analog noise, amplitude accuracy, power, and sensor sensitivity have not been
   simulated or measured. No silicon results exist.
+
+## Chip model and spectra (board simulator)
+
+`sim/afe/chip.py` is a cycle model of `src/project.v`. `sim/cosim/run.py` replays its pin
+stimulus on the RTL in Icarus and compares `uo_out[4:0]` after every clk. The stimulus
+mixes random SPI traffic, all CFG and WIN_SHIFT values, aborts, writes while locked,
+resets, and independent `ui[3]` values at the rising and falling edges. A directed
+sweep puts an abort write on each edge from −3 to +3 around the final accumulator
+update. Result: identical on 4 seeds (about 1.1 M cycles). Each of 5 deliberate model
+bugs (a weight, a DAC ROM entry, the negedge path, burst increment, the abort fix) is
+caught.
+
+Spectrum of the `dac_en=1` bit stream from the bit-exact model (relative to the
+fundamental, before any filter; `python3 -m sim.dac_spectrum`):
+
+| Updates per period | H3 | H5 | Worst spur below 10f |
+|---|---:|---:|---:|
+| ≥ 655 (FWORD 1..100) | −43 dB | −59 to −71 dB | −43 dB |
+| 171 to 512 (FWORD 128..383) | −39 to −45 dB | −38 to −66 dB | −30 to −42 dB |
+| 128 (FWORD 512) | −37 dB | −36 dB | −27 dB |
+| 64 to 102 (FWORD 640..1024) | −38 to −43 dB | −36 to −67 dB | −20 to −32 dB |
+
+The −43 dB H3 floor is rounding in the 6-bit ROM. Higher spurs are idle tones of the
+first-order loop and fall at multiples of `clk / NCO period`, not of f. Over an
+integration of whole NCO periods those tones are orthogonal to the reference. With
+`sine_corr=1` the drive's H3 is weighted by a further −53.7 dB. The fundamental
+is 0.498 of the logic swing (a square gives 4/π × 0.5 = 0.637).

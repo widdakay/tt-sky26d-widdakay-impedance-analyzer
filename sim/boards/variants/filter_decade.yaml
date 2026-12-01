@@ -1,0 +1,3 @@
+# Excitation filter: 5 settings in decade steps instead of 8 in half decades (5:1 dual mux).
+excitation:
+  lpf_c: [162.0e-9, 16.2e-9, 1.62e-9, 162.0e-12, 51.0e-12]

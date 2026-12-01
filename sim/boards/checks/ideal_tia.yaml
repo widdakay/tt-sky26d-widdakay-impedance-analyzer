@@ -1,0 +1,1 @@
+parts: {opamp: {OPA365: {gbw: 5.0e+9, a0: 1.0e+8}}}

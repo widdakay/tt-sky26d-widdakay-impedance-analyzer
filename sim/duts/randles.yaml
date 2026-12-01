@@ -1,0 +1,6 @@
+name: Randles cell (electrochemistry)
+description: Rs 100 ohm + (Rct 2 kohm || Cdl 1 uF); corner ~80 Hz, -> Rs above ~10 kHz
+kind: randles
+rs: 100
+rct: 2000
+cdl: 1.0e-6
